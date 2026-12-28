@@ -28,6 +28,10 @@
 
   /* ---------- Menu ---------- */
   #menu { position:fixed; inset:0; z-index:20; display:flex; align-items:center; justify-content:center; padding:14px; }
+  /* Begitu permainan dimulai menu utama WAJIB hilang total dan tidak
+     boleh menghalangi sentuhan/klik ke papan. */
+  body.playing #menu { display:none !important; visibility:hidden; pointer-events:none !important; }
+  #btn-controls-toggle { display:none; pointer-events:auto; }
   #menu .card { max-width:520px; width:100%; padding:18px 24px 16px; text-align:center; max-height:94vh; overflow-y:auto; }
   #menu h1 { font-size:clamp(26px,5vw,36px); letter-spacing:1px; line-height:1.05;
     background:linear-gradient(180deg,#ffe9a8,#d4af37 55%,#8a6414); -webkit-background-clip:text; background-clip:text; color:transparent;
@@ -89,9 +93,16 @@
 
   @media (max-width:640px) {
     #moves { display:none; }
-    #status { max-width:62vw; padding:8px 12px; }
+    #status { max-width:56vw; padding:8px 12px; }
     #status-title { font-size:15px; }
-    #controls button { font-size:12.5px; padding:7px 10px; }
+    #status-sub { font-size:12px; }
+    #captured { font-size:16px; min-height:20px; }
+    /* Di HP tumpukan tombol HUD dilipat: hanya tombol ☰ yang tampil,
+       papan tidak tertutup panel seperti menu. */
+    #btn-controls-toggle { display:block; padding:9px 14px; font-size:16px; }
+    #controls { display:none; width:196px; max-height:72vh; overflow-y:auto; }
+    #controls.open { display:flex; }
+    #controls button, #controls select { font-size:12.5px; padding:7px 10px; width:100%; }
     #menu .card { padding:20px 18px 16px; }
   }
 
@@ -226,6 +237,8 @@
       <div id="captured"></div>
       <div id="thinking">🤖 Komputer berpikir<span class="dots"></span></div>
     </div>
+    <div id="controls-wrap" style="display:flex;flex-direction:column;gap:8px;align-items:flex-end">
+      <button id="btn-controls-toggle" title="Tampilkan tombol permainan">☰</button>
     <div id="controls">
       <button id="btn-undo"><img class="btn-ico" src="../assets/icons/undo.png" alt="" onerror="this.style.display='none'">Undo</button>
       <button id="btn-flip"><img class="btn-ico" src="../assets/icons/flip.png" alt="" onerror="this.style.display='none'">Balik Papan</button>
@@ -256,6 +269,7 @@
         <button id="btn-resign">🏳️ Menyerah</button>
       </div>
       <button id="btn-menu"><img class="btn-ico" src="../assets/icons/crown.png" alt="" onerror="this.style.display='none'">Menu</button>
+    </div>
     </div>
   </div>
   <div id="chat-box" class="panel">
@@ -2298,6 +2312,24 @@ let online = { active:false, role:null, code:'', myWhite:true, myName:'', oppNam
 let level = 5;
 let humanWhite = true;
 let playing = false;        // permainan aktif (HUD tampil)
+function enterGameUI() {
+  // Satu pintu masuk permainan: menu hilang total, HUD tampil, panel
+  // tombol di HP mulai dalam keadaan terlipat.
+  playing = true;
+  document.body.classList.add('playing');
+  const m = document.getElementById('menu');
+  m.style.display = 'none'; m.style.pointerEvents = 'none'; m.setAttribute('aria-hidden','true');
+  document.getElementById('hud').classList.add('visible');
+  document.getElementById('controls').classList.remove('open');
+}
+function exitToMenuUI() {
+  playing = false;
+  document.body.classList.remove('playing');
+  const m = document.getElementById('menu');
+  m.style.display = 'flex'; m.style.pointerEvents = ''; m.removeAttribute('aria-hidden');
+  document.getElementById('hud').classList.remove('visible');
+  document.getElementById('controls').classList.remove('open');
+}
 let gameOver = false;
 let animating = false;
 let thinking = false;
@@ -2973,10 +3005,9 @@ function replayHistory(ucis) {
 }
 function startOnlineGame(restoredUcis) {
   mode = 'online'; humanWhite = online.myWhite;
-  playing = true; online.started = true;
+  online.started = true;
   requestSeq++; thinking = false; animating = false; selected = -1; clearHints();
-  onlineEl('menu').style.display = 'none';
-  onlineEl('hud').classList.add('visible');
+  enterGameUI();
   onlineEl('online-actions').classList.add('visible');
   onlineEl('chat-box').classList.add('visible');
   onlineEl('btn-online-reconnect').style.display = online.connected ? 'none' : 'block';
@@ -3383,10 +3414,12 @@ function newGame() {
 }
 $('start-btn').onclick = () => {
   if (mode === 'online') return;
-  playing = true;
-  $('menu').style.display = 'none';
-  $('hud').classList.add('visible');
+  enterGameUI();
   newGame();
+  sndSelect();
+};
+$('btn-controls-toggle').onclick = () => {
+  $('controls').classList.toggle('open');
   sndSelect();
 };
 $('btn-undo').onclick = doUndo;
@@ -3405,17 +3438,13 @@ $('btn-camfx').onclick = () => {
 };
 $('btn-menu').onclick = () => {
   if (mode === 'online' && online.active) { onlineSend({ type:'bye' }); saveOnlineState(); teardownOnline(false); }
-  playing = false;
-  $('menu').style.display = 'flex';
-  $('hud').classList.remove('visible');
+  exitToMenuUI();
 };
 $('over-again').onclick = () => { if (mode === 'online') requestRematch(); else { $('over-modal').classList.remove('visible'); newGame(); } };
 $('over-menu').onclick = () => {
   if (mode === 'online' && online.active) { onlineSend({ type:'bye' }); saveOnlineState(); teardownOnline(false); }
   $('over-modal').classList.remove('visible');
-  playing = false;
-  $('menu').style.display = 'flex';
-  $('hud').classList.remove('visible');
+  exitToMenuUI();
 };
 refreshLevelLabel();
 
@@ -3526,18 +3555,14 @@ function playUci(uci) {
   return true;
 }
 if (params.get('shot') === 'env') {
-  playing = true;
-  document.getElementById('menu').style.display = 'none';
-  document.getElementById('hud').classList.add('visible');
+  enterGameUI();
   if (params.get('skin')) applySkin(params.get('skin'));
   if (params.get('env')) applyEnv(params.get('env'));
   for (const u of ['e2e4','e7e5','g1f3','b8c6','f1b5','a7a6','b5a4','g8f6','e1g1','f8e7','d2d3','d7d6']) playUci(u);
   cam.theta = cam.targetTheta = 0.55; cam.phi = cam.targetPhi = 1.28; cam.radius = cam.targetRadius = 13.2;
 }
 if (params.get('shot') === 'gameplay' || params.get('shot') === 'tematik') {
-  playing = true;
-  document.getElementById('menu').style.display = 'none';
-  document.getElementById('hud').classList.add('visible');
+  enterGameUI();
   if (params.get('shot') === 'tematik') { applySkin('hewan'); applyEnv('hutan'); }
   for (const u of ['e2e4','e7e5','g1f3','b8c6','f1b5','a7a6','b5a4','g8f6','e1g1','f8e7','d2d3','d7d6']) playUci(u);
   cam.theta = cam.targetTheta = 0.55; cam.phi = cam.targetPhi = 0.98; cam.radius = cam.targetRadius = 11;
@@ -3554,9 +3579,7 @@ if (params.get('shot') === 'gameplay' || params.get('shot') === 'tematik') {
   }
 }
 if (params.get('shot') === 'capture') {
-  playing = true;
-  document.getElementById('menu').style.display = 'none';
-  document.getElementById('hud').classList.add('visible');
+  enterGameUI();
   applySkin('hewan'); applyEnv('hutan');
   playUci('e2e4'); playUci('d7d5');
   cam.theta = cam.targetTheta = 0.5; cam.phi = cam.targetPhi = 0.95; cam.radius = cam.targetRadius = 10;
