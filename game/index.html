@@ -147,12 +147,26 @@
   #chat-input { flex:1; min-width:0; font:inherit; color:#f5e9d5; background:rgba(10,8,6,.65);
     border:1px solid rgba(232,200,119,.45); border-radius:10px; padding:8px 10px; outline:none; }
   @media (max-width:640px) { #chat-box { bottom:8px; } #chat-log { max-height:74px; } }
+  /* ---------- Pertandingan Turnamen ---------- */
+  #tourney-banner { display:none; position:absolute; top:8px; left:50%; transform:translateX(-50%);
+    z-index:30; max-width:min(94vw,560px); text-align:center; padding:8px 14px; border-radius:999px;
+    background:linear-gradient(165deg, rgba(74,58,38,.92), rgba(24,17,8,.94));
+    border:1px solid rgba(232,200,119,.65); color:#ffe9a8; font-size:13.5px; font-weight:700;
+    box-shadow:0 8px 26px rgba(0,0,0,.5); pointer-events:none; }
+  #tourney-banner.visible { display:block; }
+  #tourney-result { display:none; margin-top:12px; text-align:left; }
+  #tourney-result.visible { display:block; }
+  #tourney-result-status { font-size:13.5px; color:#ffe9a8; line-height:1.5; margin-bottom:8px; }
+  #tourney-result-code { width:100%; font:12px ui-monospace,Menlo,monospace; color:#f5e9d5;
+    background:rgba(10,8,6,.65); border:1px dashed rgba(232,200,119,.6); border-radius:11px;
+    padding:9px 11px; outline:none; resize:none; }
 </style>
 </head>
 <body>
 <div id="game"></div>
 <div id="vignette"></div>
 <div id="anime-pop"></div>
+<div id="tourney-banner"></div>
 
 <div id="menu">
   <div class="card panel">
@@ -297,6 +311,14 @@
   <div class="card panel">
     <h2 id="over-title">Skakmat!</h2>
     <p id="over-text"></p>
+    <div id="tourney-result">
+      <div id="tourney-result-status"></div>
+      <textarea id="tourney-result-code" rows="3" readonly></textarea>
+      <div class="row" style="margin-top:8px">
+        <button id="btn-copy-result">Salin Kode Hasil</button>
+        <button id="btn-resend-result">Kirim Ulang ke Admin</button>
+      </div>
+    </div>
     <div class="row">
       <button id="over-again" class="primary">Main Lagi</button>
       <button id="over-menu">Menu</button>
@@ -2715,9 +2737,18 @@ function executeMove(m, after) {
       gameOver = true;
       sndWin();
       showGameOver(st);
+      if (mode === 'online' && tourney) {
+        if (st === 'mate') reportTourneyResult(state.turn !== 'w' ? tourney.white : tourney.black, 'skakmat');
+        else reportTourneyResult(null, st === 'stalemate' ? 'remis-stalemate' : 'remis');
+      }
     }
     if (mode === 'online') saveOnlineState();
     if (after) after();
+    // Langkah lawan yang tiba saat animasi langkah kita berjalan
+    // disimpan sebagai pendingMove; terapkan sekarang agar tidak nyangkut.
+    if (mode === 'online' && online.pendingMove) {
+      const p = online.pendingMove; online.pendingMove = null; applyRemoteMove(p);
+    }
   });
   updateHUD();
 }
@@ -2894,6 +2925,139 @@ function cleanName(v) {
 function cleanCode(v) {
   return String(v || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
 }
+
+/* ============================================================
+   PERTANDINGAN TURNAMEN — link personal dari aplikasi turnamen
+   ?tourney=KODE&match=KODE&player=Nama&opp=Nama&role=host|guest
+   Host = peserta pertama (Putih), guest = peserta kedua (Hitam).
+   Hasil selesai dilaporkan kedua perangkat ke penerima admin
+   (peer id rinora-tourney-<kode turnamen>); bagan hanya maju
+   bila dua laporan sepakat. Kode hasil = cadangan manual.
+   ============================================================ */
+let tourney = null;
+function cleanTourneyName(v) {
+  return String(v || '').replace(/[<>&"']/g, '').trim().slice(0, 40);
+}
+function parseTourneyParams() {
+  const q = new URLSearchParams(location.search);
+  const tcode = cleanCode(q.get('tourney'));
+  const match = cleanCode(q.get('match'));
+  const role = q.get('role');
+  const me = cleanTourneyName(q.get('player'));
+  const opp = cleanTourneyName(q.get('opp'));
+  if (tcode.length !== 6 || match.length !== 6) return null;
+  if (role !== 'host' && role !== 'guest') return null;
+  if (!me || !opp || me === opp) return null;
+  return { tcode, match, role, me, opp,
+    white: role === 'host' ? me : opp,
+    black: role === 'host' ? opp : me,
+    reportedKey:'', report:null, acked:false, sending:false };
+}
+function tourneyBanner(extra) {
+  const el = onlineEl('tourney-banner');
+  if (!el || !tourney) return;
+  el.textContent = '🏆 Pertandingan Turnamen · ' + tourney.white + ' (Putih) vs ' +
+    tourney.black + ' (Hitam)' + (extra ? ' · ' + extra : '');
+  el.classList.add('visible');
+}
+function encodeResultCode(report) {
+  const compact = { v:1, t:report.tourney, m:report.match, w:report.white, b:report.black,
+    r:report.reporter, win:report.winner, reason:report.reason,
+    moves:report.moves, ts:report.ts, id:report.id };
+  const bytes = new TextEncoder().encode(JSON.stringify(compact));
+  let bin = '';
+  bytes.forEach(b => bin += String.fromCharCode(b));
+  return 'RINORA1.' + btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+function setTourneyResultStatus(text) {
+  const el = onlineEl('tourney-result-status');
+  if (el) el.textContent = text;
+  tourneyBanner(text);
+}
+function sendTourneyReport(attempt) {
+  if (!tourney || !tourney.report || tourney.acked) return;
+  attempt = attempt || 1;
+  tourney.sending = true;
+  const report = tourney.report;
+  const fail = () => {
+    tourney.sending = false;
+    if (tourney.acked) return;
+    if (attempt < 3) {
+      setTourneyResultStatus('Mengirim hasil ke admin… percobaan ' + (attempt + 1) + ' sebentar lagi. ' +
+        'Pastikan admin mengaktifkan penerima hasil dan membiarkan tabnya terbuka.');
+      setTimeout(() => sendTourneyReport(attempt + 1), attempt === 1 ? 5000 : 12000);
+    } else {
+      setTourneyResultStatus('Admin belum menerima hasil otomatis. Salin kode hasil di bawah dan kirim ke admin, ' +
+        'atau tekan Kirim Ulang ke Admin setelah admin mengaktifkan penerima hasil.');
+    }
+  };
+  const ok = (status) => {
+    tourney.acked = true; tourney.sending = false;
+    setTourneyResultStatus('✓ Hasil terkirim ke admin (' + (status || 'diterima') + '). ' +
+      'Bagan maju otomatis setelah laporan kedua pemain sepakat. Kode hasil di bawah hanya cadangan.');
+  };
+  if (isMockOnline()) {
+    try {
+      const chan = new BroadcastChannel('rinora-tourney-mock-' + tourney.tcode);
+      let done = false;
+      chan.onmessage = (e) => {
+        const msg = e.data;
+        if (msg && msg.type === 'tourney-ack' && msg.id === report.id && !done) {
+          done = true; chan.close(); ok(msg.status);
+        }
+      };
+      chan.postMessage(report);
+      setTimeout(() => { if (!done) { done = true; try { chan.close(); } catch (e) {} fail(); } }, 2500);
+    } catch (e) { fail(); }
+    return;
+  }
+  loadPeerJs().then(() => {
+    const peer = new Peer();
+    let done = false;
+    const finish = (success, status) => {
+      if (done) return; done = true;
+      try { peer.destroy(); } catch (e) {}
+      if (success) ok(status); else fail();
+    };
+    const timer = setTimeout(() => finish(false), 8000);
+    peer.on('open', () => {
+      const conn = peer.connect('rinora-tourney-' + tourney.tcode.toLowerCase(), { reliable:true });
+      conn.on('open', () => { try { conn.send(report); } catch (e) { clearTimeout(timer); finish(false); } });
+      conn.on('data', (data) => {
+        if (data && data.type === 'tourney-ack' && data.id === report.id) {
+          clearTimeout(timer); finish(true, data.status);
+        }
+      });
+      conn.on('error', () => { clearTimeout(timer); finish(false); });
+    });
+    peer.on('error', () => { clearTimeout(timer); finish(false); });
+  }).catch(fail);
+}
+function reportTourneyResult(winner, reason) {
+  if (!tourney || mode !== 'online') return;
+  const key = tourney.match + '|' + (winner || 'draw') + '|' + reason + '|' + history.length;
+  if (tourney.reportedKey === key) return;
+  tourney.reportedKey = key;
+  const buf = new Uint8Array(6);
+  if (window.crypto && crypto.getRandomValues) crypto.getRandomValues(buf);
+  else buf.forEach((_, i) => buf[i] = Math.floor(Math.random() * 256));
+  const suffix = Array.from(buf, b => ONLINE_ALPHABET[b % ONLINE_ALPHABET.length]).join('');
+  tourney.report = { type:'tourney-result',
+    id: tourney.match + '-' + tourney.role + '-' + suffix,
+    tourney: tourney.tcode, match: tourney.match,
+    white: tourney.white, black: tourney.black, reporter: tourney.me,
+    winner: winner || null, reason: String(reason || 'selesai').slice(0, 40),
+    moves: history.map(h => h.uci).slice(0, 400), ts: Date.now() };
+  tourney.acked = false;
+  const box = onlineEl('tourney-result');
+  if (box) box.classList.add('visible');
+  const codeEl = onlineEl('tourney-result-code');
+  if (codeEl) codeEl.value = encodeResultCode(tourney.report);
+  const again = onlineEl('over-again');
+  if (again) again.style.display = 'none';
+  setTourneyResultStatus('Pertandingan selesai. Mengirim hasil ke admin…');
+  sendTourneyReport(1);
+}
 function makeRoomCode() {
   const buf = new Uint8Array(6);
   (window.crypto || {}).getRandomValues ? crypto.getRandomValues(buf)
@@ -2915,7 +3079,8 @@ function saveOnlineState() {
     localStorage.setItem(ONLINE_STORE, JSON.stringify({
       code:online.code, role:online.role, myWhite:online.myWhite,
       myName:online.myName, oppName:online.oppName, gameId:online.gameId,
-      history:history.map(h => h.uci), ts:Date.now()
+      history:history.map(h => h.uci), ts:Date.now(),
+      tourney: tourney ? { tcode:tourney.tcode, match:tourney.match, role:tourney.role } : null
     }));
   } catch (e) {}
   refreshResumeButton();
@@ -3048,8 +3213,13 @@ function applyRemoteMove(msg) {
     if (online.pendingMove) { const p = online.pendingMove; online.pendingMove = null; applyRemoteMove(p); }
   });
 }
-function endOnlineGame(text) {
+function endOnlineGame(text, result) {
   gameOver = true; online.resultText = text;
+  if (tourney && result) {
+    const winner = result.winner === 'me' ? tourney.me
+      : result.winner === 'opp' ? tourney.opp : null;
+    reportTourneyResult(winner, result.reason);
+  }
   onlineEl('over-title').textContent = 'Permainan Selesai';
   onlineEl('over-text').textContent = text;
   updateHUD(); sndWin();
@@ -3080,7 +3250,7 @@ function handleOnlineMessage(msg, fromPeerId) {
         if (online.pendingConn) { try { online.pendingConn.send({ type:'full' }); online.pendingConn.close(); } catch (e) {} }
         return;
       }
-      online.oppName = cleanName(msg.name);
+      online.oppName = tourney ? tourney.opp : cleanName(msg.name);
       online.connected = true;
       const guestHistory = Array.isArray(msg.history) ? msg.history.filter(u => typeof u === 'string').slice(0, 400) : [];
       // Riwayat terpanjang yang valid menang; host jadi penentu bila konflik.
@@ -3102,8 +3272,8 @@ function handleOnlineMessage(msg, fromPeerId) {
     }
     case 'welcome': { // tamu diterima host
       if (online.role !== 'guest') return;
-      online.oppName = cleanName(msg.name);
-      online.myWhite = !msg.hostWhite;
+      online.oppName = tourney ? tourney.opp : cleanName(msg.name);
+      online.myWhite = tourney ? false : !msg.hostWhite;
       online.gameId = Number.isInteger(msg.gameId) ? msg.gameId : 1;
       online.connected = true;
       const ucis = Array.isArray(msg.history) ? msg.history.filter(u => typeof u === 'string').slice(0, 400) : [];
@@ -3126,16 +3296,16 @@ function handleOnlineMessage(msg, fromPeerId) {
         addChat(online.oppName || 'Lawan', msg.text.slice(0, 200));
       return;
     case 'resign':
-      endOnlineGame((online.oppName || 'Lawan') + ' menyerah. Kamu menang! 🏆');
+      endOnlineGame((online.oppName || 'Lawan') + ' menyerah. Kamu menang! 🏆', { winner:'me', reason:'menyerah' });
       return;
     case 'draw-offer':
       showOnlineConfirm('Tawaran Remis', (online.oppName || 'Lawan') + ' menawarkan remis. Terima?', (yes) => {
         onlineSend({ type: yes ? 'draw-accept' : 'draw-decline' });
-        if (yes) endOnlineGame('Remis disepakati. Permainan yang bagus, kalian berdua hebat! 🤝');
+        if (yes) endOnlineGame('Remis disepakati. Permainan yang bagus, kalian berdua hebat! 🤝', { winner:null, reason:'remis-disepakati' });
         else addChat('Sistem', 'Kamu menolak tawaran remis.');
       });
       return;
-    case 'draw-accept': endOnlineGame('Remis disepakati. Permainan yang bagus, kalian berdua hebat! 🤝'); return;
+    case 'draw-accept': endOnlineGame('Remis disepakati. Permainan yang bagus, kalian berdua hebat! 🤝', { winner:null, reason:'remis-disepakati' }); return;
     case 'draw-decline': addChat('Sistem', (online.oppName || 'Lawan') + ' menolak tawaran remis. Lanjut bertarung!'); return;
     case 'rematch-offer':
       showOnlineConfirm('Tanding Ulang', (online.oppName || 'Lawan') + ' mengajak tanding ulang (warna bertukar). Terima?', (yes) => {
@@ -3233,16 +3403,18 @@ function wireMock(code) {
     handleOnlineMessage(msg, msg.from);
   };
 }
-async function createRoom(resume) {
+async function createRoom(resume, opts) {
+  opts = opts || {};
   const saved = resume ? loadOnlineSaved() : null;
-  online.myName = cleanName(onlineEl('player-name').value || (saved && saved.myName));
+  online.myName = opts.name ? cleanTourneyName(opts.name)
+    : cleanName(onlineEl('player-name').value || (saved && saved.myName));
   onlineEl('player-name').value = online.myName;
   teardownOnline(false);
   online.active = true; online.role = 'host';
-  online.myWhite = saved ? saved.myWhite : humanWhite;
-  online.code = saved ? saved.code : makeRoomCode();
-  online.gameId = saved ? (saved.gameId || 1) : 1;
-  if (saved && saved.history) replayHistory(saved.history);
+  online.myWhite = opts.myWhite !== undefined ? opts.myWhite : (saved ? saved.myWhite : humanWhite);
+  online.code = opts.code || (saved ? saved.code : makeRoomCode());
+  online.gameId = saved && saved.code === online.code ? (saved.gameId || 1) : 1;
+  if (saved && saved.code === online.code && saved.history) replayHistory(saved.history);
   onlineEl('invite-code').textContent = online.code;
   onlineEl('invite-box').classList.add('visible');
   onlineEl('room-code-input').value = online.code;
@@ -3262,24 +3434,30 @@ async function createRoom(resume) {
     peer.on('connection', (conn) => wirePeerConn(conn, true));
     peer.on('disconnected', () => { try { peer.reconnect(); } catch (e) {} });
     peer.on('error', (err) => {
-      if (err && err.type === 'unavailable-id' && !saved) {
+      if (err && err.type === 'unavailable-id' && !saved && !tourney) {
         setOnlineStatus('Kode bentrok, membuat kode baru…');
         createRoom(false);
+      } else if (err && err.type === 'unavailable-id' && tourney) {
+        setOnlineStatus('Room pertandingan ' + online.code + ' sedang dipakai tab lain. Tutup tab game lain lalu muat ulang link pertandinganmu.');
+        tourneyBanner('room sedang dipakai tab lain — tutup tab lain lalu muat ulang');
       } else setOnlineStatus('Gagal membuat room: ' + ((err && err.type) || 'koneksi bermasalah') + '. Coba lagi.');
     });
   } catch (e) { setOnlineStatus(e.message); }
 }
-async function joinRoom(code, resume) {
+async function joinRoom(code, resume, opts) {
+  opts = opts || {};
   code = cleanCode(code);
   if (code.length !== 6) { setOnlineStatus('Kode harus 6 karakter. Periksa lagi kode dari temanmu.'); return; }
   const saved = resume ? loadOnlineSaved() : null;
-  online.myName = cleanName(onlineEl('player-name').value || (saved && saved.myName));
+  online.myName = opts.name ? cleanTourneyName(opts.name)
+    : cleanName(onlineEl('player-name').value || (saved && saved.myName));
   onlineEl('player-name').value = online.myName;
   teardownOnline(false);
   online.active = true; online.role = 'guest'; online.code = code;
-  online.myWhite = saved ? saved.myWhite : false;
-  online.gameId = saved ? (saved.gameId || 1) : 1;
-  if (saved && saved.history) replayHistory(saved.history);
+  online.myWhite = opts.myWhite !== undefined ? opts.myWhite
+    : (saved && saved.code === code ? saved.myWhite : false);
+  online.gameId = saved && saved.code === code ? (saved.gameId || 1) : 1;
+  if (saved && saved.code === code && saved.history) replayHistory(saved.history);
   onlineEl('room-code-input').value = code;
   setOnlineStatus('Mencari room ' + code + '…');
   startHeartbeat(); saveOnlineState();
@@ -3317,6 +3495,10 @@ function reconnectOnline() {
   else joinRoom(online.code, true);
 }
 function requestRematch() {
+  if (tourney) {
+    addChat('Sistem', 'Pertandingan turnamen tidak memakai tanding ulang dari sini. Hasil sudah dilaporkan ke admin; bila remis, admin mengirim link tanding ulang baru.');
+    return;
+  }
   if (!online.connected) { addChat('Sistem', 'Belum terhubung — hubungkan ulang dulu untuk tanding ulang.'); return; }
   onlineSend({ type:'rematch-offer' });
   addChat('Sistem', 'Ajakan tanding ulang terkirim, menunggu jawaban lawan…');
@@ -3376,7 +3558,7 @@ $('btn-resign').onclick = () => {
   showOnlineConfirm('Menyerah?', 'Kamu yakin menyerah? Lawan dinyatakan menang.', (yes) => {
     if (!yes) return;
     onlineSend({ type:'resign' });
-    endOnlineGame('Kamu menyerah. ' + (online.oppName || 'Lawan') + ' menang. Tetap semangat, balas di tanding ulang!');
+    endOnlineGame('Kamu menyerah. ' + (online.oppName || 'Lawan') + ' menang. Tetap semangat!', { winner:'opp', reason:'menyerah' });
   });
 };
 $('btn-draw-offer').onclick = () => {
@@ -3393,6 +3575,17 @@ function sendChat() {
   onlineSend({ type:'chat', text });
 }
 $('btn-chat-send').onclick = sendChat;
+$('btn-copy-result').onclick = async () => {
+  const codeEl = $('tourney-result-code');
+  try { await navigator.clipboard.writeText(codeEl.value); setTourneyResultStatus('Kode hasil tersalin. Kirim ke admin bila hasil otomatis belum diterima.'); }
+  catch (e) { codeEl.select(); setTourneyResultStatus('Kode hasil terpilih — salin manual lalu kirim ke admin.'); }
+};
+$('btn-resend-result').onclick = () => {
+  if (!tourney || !tourney.report) return;
+  tourney.acked = false;
+  setTourneyResultStatus('Mengirim ulang hasil ke admin…');
+  sendTourneyReport(1);
+};
 $('chat-input').addEventListener('keydown', (e) => { if (e.key === 'Enter') sendChat(); });
 $('color-w').onclick = () => { humanWhite = true; $('color-w').classList.add('selected'); $('color-b').classList.remove('selected'); };
 $('color-b').onclick = () => { humanWhite = false; $('color-b').classList.add('selected'); $('color-w').classList.remove('selected'); };
@@ -3686,8 +3879,31 @@ if (params.get('test') === '1') {
   const saved = loadOnlineSaved();
   if (saved && saved.myName) document.getElementById('player-name').value = saved.myName;
   refreshResumeButton();
+  tourney = parseTourneyParams();
+  if (tourney) {
+    setMode('online');
+    humanWhite = tourney.role === 'host';
+    document.getElementById('color-w').classList.toggle('selected', humanWhite);
+    document.getElementById('color-b').classList.toggle('selected', !humanWhite);
+    document.getElementById('player-name').value = tourney.me;
+    document.getElementById('room-code-input').value = tourney.match;
+    online.oppName = tourney.opp;
+    tourneyBanner('kamu ' + tourney.me + ' (' + (humanWhite ? 'Putih' : 'Hitam') + '), lawan ' + tourney.opp);
+    const savedT = loadOnlineSaved();
+    const resumeT = !!(savedT && savedT.code === tourney.match && savedT.tourney &&
+      savedT.tourney.tcode === tourney.tcode && savedT.role === tourney.role);
+    if (tourney.role === 'host') {
+      setOnlineStatus('Pertandingan turnamen: kamu host (Putih) melawan ' + tourney.opp +
+        '. Room dibuat otomatis, menunggu lawan membuka linknya…');
+      createRoom(resumeT, { code:tourney.match, myWhite:true, name:tourney.me });
+    } else {
+      setOnlineStatus('Pertandingan turnamen: kamu tamu (Hitam) melawan ' + tourney.opp +
+        '. Bergabung otomatis ke room pertandingan…');
+      joinRoom(tourney.match, resumeT, { myWhite:false, name:tourney.me });
+    }
+  }
   const room = cleanCode(params.get('room'));
-  if (room.length === 6) {
+  if (!tourney && room.length === 6) {
     setMode('online');
     document.getElementById('room-code-input').value = room;
     setOnlineStatus('Kamu diundang ke room ' + room + '! Isi namamu lalu tekan Gabung Room untuk bertarung.');
@@ -3710,6 +3926,10 @@ window.__chess = { legalMoves, findBestMove, startState, parseFEN, gameStatus, a
   onlineState:() => ({ mode, code:online.code, role:online.role, connected:online.connected,
     started:online.started, myWhite:online.myWhite, history:history.map(h => h.uci),
     turn:state.turn, gameOver, animating, oppName:online.oppName }),
+  tourneyState:() => tourney ? { tcode:tourney.tcode, match:tourney.match, role:tourney.role,
+    me:tourney.me, opp:tourney.opp, white:tourney.white, black:tourney.black,
+    acked:tourney.acked, report:tourney.report } : null,
+  reportTourneyResult,
   createRoom, joinRoom, localMoveUci:(uci) => {
     const m = legalMoves(state).find(x => uciOf(x) === uci);
     if (m) localMove(m); return !!m;
