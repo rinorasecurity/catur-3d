@@ -22,7 +22,13 @@ https://raw.githack.com/rinorasecurity/catur-3d/main/game/index.html
   switchable mid-game without resetting the position
 - **5 boards/environments:** Classic palace, Desert, Forest, City, and an
   original Sky Palace — freely mixable with any skin
-- **Modes:** Human vs Human on one device, or Human vs Computer
+- **Modes:** Human vs Human on one device, Human vs Computer, Online vs
+  Friend with a 6-character invite code (peer-to-peer, no account), and
+  tournament matches via personal links from the private Rinora Chess
+  Tournament app — the first player is host/White, the second guest/Black,
+  and both devices report the finished result back to the admin's bracket
+  (the bracket only advances when both reports agree; a copyable result
+  code is the offline fallback)
 - **Computer levels 1–10:** level 1 blunders often, level 10 searches
   deepest (custom alpha-beta engine with quiescence search, running in a
   Web Worker so the UI never freezes)
