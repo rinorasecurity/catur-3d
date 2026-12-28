@@ -195,6 +195,7 @@
           <button id="btn-copy-code">Salin Kode</button>
           <button id="btn-copy-link">Salin Link Invite</button>
           <button id="btn-share-invite">Bagikan</button>
+          <button id="btn-copy-watch-link">👁 Salin Link Tonton</button>
         </div>
       </div>
       <div class="group-label">Atau Gabung Room Teman</div>
@@ -2330,7 +2331,8 @@ let state = startState();
 let mode = 'cpu';           // 'cpu' | '2p' | 'online'
 let online = { active:false, role:null, code:'', myWhite:true, myName:'', oppName:'',
   connected:false, started:false, gameId:1, lastSeen:0, peer:null, conn:null,
-  mockChan:null, mockId:'', pendingMove:null, offerKind:null, resultText:'' };
+  mockChan:null, mockId:'', pendingMove:null, offerKind:null, resultText:'',
+  spectatorCount:0, specConns:[], specMockIds:[], finishedText:'' };
 let level = 5;
 let humanWhite = true;
 let playing = false;        // permainan aktif (HUD tampil)
@@ -2434,11 +2436,16 @@ function updateHUD() {
   if (checkSq >= 0) placeHl(hlCheck, checkSq); else hlCheck.visible = false;
   if (lastMove) { placeHl(hlLastFrom, lastMove.f); placeHl(hlLastTo, lastMove.t); }
   else { hlLastFrom.visible = hlLastTo.visible = false; }
-  const modeText = mode === 'cpu'
+  const modeText = mode === 'spectator' && spectator
+    ? '👁 Mode Penonton · ' + spectator.white + ' (Putih) vs ' + spectator.black + ' (Hitam) · ' +
+      (spectator.connected ? 'terhubung langsung' : 'menunggu pertandingan dimulai') +
+      ' · 👁 ' + spectator.count + ' penonton'
+    : mode === 'cpu'
     ? 'Lawan Komputer Level ' + level + ' (' + LEVEL_CFG[level].name + ') · Kamu ' + (humanWhite ? 'Putih' : 'Hitam')
     : mode === 'online'
       ? '🌐 Online · Kode ' + online.code + ' · Kamu ' + (online.myName || 'Pemain') + ' (' + (online.myWhite ? 'Putih' : 'Hitam') + ') vs ' +
-        (online.oppName || 'menunggu teman') + (online.connected ? ' · terhubung' : ' · terputus')
+        (online.oppName || 'menunggu teman') + (online.connected ? ' · terhubung' : ' · terputus') +
+        ' · 👁 ' + online.spectatorCount + ' penonton'
       : 'Manusia vs Manusia · satu perangkat';
   if (st === 'mate') {
     title.textContent = '♚ Skakmat! ' + (whiteTurn ? 'Hitam' : 'Putih') + ' menang';
@@ -2465,11 +2472,11 @@ function updateHUD() {
   list.innerHTML = html || '<span style="color:#bfa77c">Belum ada langkah</span>';
   list.scrollTop = list.scrollHeight;
   document.getElementById('thinking').classList.toggle('visible', thinking);
-  document.getElementById('btn-undo').disabled = mode === 'online' || !undoStack.length || animating || thinking;
+  document.getElementById('btn-undo').disabled = mode === 'online' || mode === 'spectator' || !undoStack.length || animating || thinking;
   document.getElementById('btn-undo').title = mode === 'online' ? 'Undo nonaktif di mode online agar adil' : '';
 }
 function isHumanTurn() {
-  if (gameOver || animating) return false;
+  if (gameOver || animating || mode === 'spectator') return false;
   if (mode === '2p') return true;
   if (mode === 'online') return online.active && online.connected && online.started &&
     (state.turn === 'w') === online.myWhite;
@@ -2479,7 +2486,7 @@ function pushUndo() {
   undoStack.push({ state:cloneState(state), history:history.slice(), lastMove });
 }
 function doUndo() {
-  if (mode === 'online' || !undoStack.length || animating) return;
+  if (mode === 'online' || mode === 'spectator' || !undoStack.length || animating) return;
   requestSeq++; thinking = false;
   let snap = undoStack.pop();
   if (mode === 'cpu' && undoStack.length && ((snap.state.turn === 'w') !== humanWhite)) {
@@ -2737,6 +2744,13 @@ function executeMove(m, after) {
       gameOver = true;
       sndWin();
       showGameOver(st);
+      if (mode === 'online' && online.role === 'host') {
+        const nm = playerNames();
+        online.finishedText = st === 'mate'
+          ? (state.turn !== 'w' ? nm.white : nm.black) + ' menang dengan skakmat! 🏆'
+          : 'Remis' + (st === 'stalemate' ? ' — stalemate' : '') + '. 🤝';
+        specBroadcast(specEndMsg(online.finishedText));
+      }
       if (mode === 'online' && tourney) {
         if (st === 'mate') reportTourneyResult(state.turn !== 'w' ? tourney.white : tourney.black, 'skakmat');
         else reportTourneyResult(null, st === 'stalemate' ? 'remis-stalemate' : 'remis');
@@ -2748,6 +2762,9 @@ function executeMove(m, after) {
     // disimpan sebagai pendingMove; terapkan sekarang agar tidak nyangkut.
     if (mode === 'online' && online.pendingMove) {
       const p = online.pendingMove; online.pendingMove = null; applyRemoteMove(p);
+    }
+    if (mode === 'spectator' && spectator && spectator.pendingMove) {
+      const p = spectator.pendingMove; spectator.pendingMove = null; applySpecMove(p);
     }
   });
   updateHUD();
@@ -2762,6 +2779,10 @@ function showGameOver(st) {
       text.textContent = winnerWhite === humanWhite
         ? 'Luar biasa, kamu mengalahkan komputer level ' + level + '! 🏆'
         : 'Komputer level ' + level + ' menang kali ini. Coba lagi, kamu pasti bisa!';
+    } else if (mode === 'spectator' && spectator) {
+      text.textContent = spectator.resultText ||
+        ((winnerWhite ? spectator.white : spectator.black) + ' menang dengan skakmat dalam ' +
+         Math.ceil(history.length / 2) + ' langkah! 🏆');
     } else if (mode === 'online') {
       const iWon = winnerWhite === online.myWhite;
       text.textContent = online.resultText || ((iWon ? 'Kamu menang' : (online.oppName || 'Lawan') + ' menang') +
@@ -3058,6 +3079,329 @@ function reportTourneyResult(winner, reason) {
   setTourneyResultStatus('Pertandingan selesai. Mengirim hasil ke admin…');
   sendTourneyReport(1);
 }
+
+/* ============================================================
+   MODE PENONTON (spectator) — admin/penonton menonton langsung
+   Penonton terhubung ke host pertandingan (peer id room sama).
+   Host mengirim snapshot posisi saat penonton bergabung, lalu
+   meneruskan tiap langkah baru + hasil akhir secara real-time.
+   Penonton hanya bisa melihat: tidak bisa bergerak, menyerah,
+   remis, undo, tanding ulang, atau mengirim chat. Host menolak
+   pesan penonton selain spec-hello/spec-ping/spec-bye.
+   Maksimal 20 penonton per pertandingan.
+   Link turnamen: ?tourney=KODE&match=KODE&white=A&black=B&role=spectator
+   Link umum:     ?room=KODE&role=spectator
+   ============================================================ */
+const SPEC_MAX = 20;
+let spectator = null;
+function playerNames() {
+  if (tourney) return { white:tourney.white, black:tourney.black };
+  const me = online.myName || 'Pemain';
+  const opp = online.oppName || 'menunggu teman';
+  return online.myWhite ? { white:me, black:opp } : { white:opp, black:me };
+}
+function specResultText() {
+  if (online.finishedText) return online.finishedText;
+  const st = gameStatus(state);
+  if (st === 'mate') {
+    const nm = playerNames();
+    return (state.turn !== 'w' ? nm.white : nm.black) + ' menang dengan skakmat! 🏆';
+  }
+  if (st === 'stalemate') return 'Remis — stalemate. 🤝';
+  if (st === 'draw') return 'Remis. 🤝';
+  return '';
+}
+function specSnapshotMsg(type) {
+  const nm = playerNames();
+  const resultText = specResultText();
+  return { type:type || 'spec-snapshot', code:online.code,
+    white:nm.white, black:nm.black, history:history.map(h => h.uci),
+    gameId:online.gameId, turn:state.turn,
+    finished:!!resultText, resultText,
+    specCount:online.spectatorCount };
+}
+function specEndMsg(text) {
+  const m = specSnapshotMsg('spec-end');
+  m.finished = true; m.resultText = text;
+  return m;
+}
+function specBroadcast(msg) {
+  if (online.role !== 'host' || !online.active) return;
+  try {
+    if (online.mockChan) {
+      online.mockChan.postMessage(Object.assign({ from:online.mockId }, msg));
+      return;
+    }
+    online.specConns = online.specConns.filter(c => c.open);
+    for (const c of online.specConns) { try { c.send(msg); } catch (e) {} }
+  } catch (e) {}
+}
+function updateSpecCount() {
+  if (online.role !== 'host') return;
+  online.spectatorCount = online.mockChan
+    ? online.specMockIds.length
+    : online.specConns.filter(c => c.open).length;
+  // Beri tahu pemain tamu + penonton (mock: satu broadcast; peer: dua jalur)
+  onlineSend({ type:'spec-count', code:online.code, count:online.spectatorCount });
+  if (!online.mockChan)
+    specBroadcast({ type:'spec-count', code:online.code, count:online.spectatorCount });
+  if (playing && mode === 'online') updateHUD();
+}
+function registerSpectatorPeer(conn) {
+  online.specConns = online.specConns.filter(c => c.open && c !== conn);
+  if (online.specConns.length >= SPEC_MAX) {
+    try { conn.send({ type:'spec-full', code:online.code }); conn.close(); } catch (e) {}
+    return false;
+  }
+  conn._role = 'spectator';
+  online.specConns.push(conn);
+  try { conn.send(specSnapshotMsg()); } catch (e) {}
+  updateSpecCount();
+  // Kirim ulang snapshot dengan jumlah penonton terbaru
+  try { conn.send(specSnapshotMsg()); } catch (e) {}
+  return true;
+}
+function handleSpectatorPeerMessage(conn, data) {
+  if (!data || typeof data !== 'object') return;
+  if (data.type === 'spec-ping') { try { conn.send({ type:'spec-pong', code:online.code }); } catch (e) {} }
+  else if (data.type === 'spec-hello') { try { conn.send(specSnapshotMsg()); } catch (e) {} }
+  else if (data.type === 'spec-bye') { try { conn.close(); } catch (e) {} }
+  // Pesan lain dari penonton (langkah, chat, menyerah, dll) ditolak diam-diam.
+}
+function removeSpectatorPeer(conn) {
+  const before = online.specConns.length;
+  online.specConns = online.specConns.filter(c => c !== conn);
+  if (online.specConns.length !== before) updateSpecCount();
+}
+function handleSpecHelloMock(msg) {
+  if (cleanCode(msg.code) !== online.code) return;
+  if (!online.specMockIds.includes(msg.from)) {
+    if (online.specMockIds.length >= SPEC_MAX) {
+      online.mockChan.postMessage({ from:online.mockId, to:msg.from, type:'spec-full', code:online.code });
+      return;
+    }
+    online.specMockIds.push(msg.from);
+  }
+  online.spectatorCount = online.specMockIds.length;
+  online.mockChan.postMessage(Object.assign(
+    { from:online.mockId, to:msg.from }, specSnapshotMsg()));
+  updateSpecCount();
+}
+function parseSpectatorParams() {
+  const q = new URLSearchParams(location.search);
+  if (q.get('role') !== 'spectator') return null;
+  const tcode = cleanCode(q.get('tourney'));
+  const match = cleanCode(q.get('match'));
+  const room = cleanCode(q.get('room'));
+  const code = match.length === 6 ? match : room;
+  if (code.length !== 6) return null;
+  let white = cleanTourneyName(q.get('white'));
+  let black = cleanTourneyName(q.get('black'));
+  if (!white) white = cleanTourneyName(q.get('player'));
+  if (!black) black = cleanTourneyName(q.get('opp'));
+  return { code, tcode:tcode.length === 6 ? tcode : '',
+    white:white || 'Putih', black:black || 'Hitam' };
+}
+function specBanner(extra) {
+  const el = onlineEl('tourney-banner');
+  if (!el || !spectator) return;
+  el.textContent = '👁 Mode Penonton — ' + spectator.white + ' (Putih) vs ' +
+    spectator.black + ' (Hitam)' + (extra ? ' · ' + extra : '');
+  el.classList.add('visible');
+}
+function endSpectator(text) {
+  if (!spectator) return;
+  gameOver = true;
+  spectator.resultText = text;
+  specBanner(text);
+  onlineEl('over-title').textContent = '🏆 Pertandingan Selesai';
+  onlineEl('over-text').textContent = text;
+  const again = onlineEl('over-again');
+  if (again) again.style.display = 'none';
+  updateHUD(); sndWin();
+  setTimeout(() => { if (spectator) onlineEl('over-modal').classList.add('visible'); }, 500);
+}
+function applySpecSnapshot(msg) {
+  if (!spectator || cleanCode(msg.code) !== spectator.code) return;
+  const ucis = Array.isArray(msg.history)
+    ? msg.history.filter(u => typeof u === 'string').slice(0, 400) : null;
+  if (!ucis) return;
+  if (msg.white) spectator.white = cleanTourneyName(msg.white) || spectator.white;
+  if (msg.black) spectator.black = cleanTourneyName(msg.black) || spectator.black;
+  if (Number.isInteger(msg.specCount)) spectator.count = Math.max(0, Math.min(SPEC_MAX, msg.specCount));
+  spectator.connected = true;
+  spectator.pendingMove = null;
+  onlineEl('over-modal').classList.remove('visible');
+  replayHistory(ucis);
+  if (msg.finished && msg.resultText) endSpectator(String(msg.resultText).slice(0, 200));
+  else {
+    gameOver = false; spectator.resultText = '';
+    specBanner('terhubung langsung · 👁 ' + spectator.count + ' penonton');
+    updateHUD();
+  }
+}
+function applySpecMove(msg) {
+  if (!spectator || cleanCode(msg.code) !== spectator.code) return;
+  if (!Number.isInteger(msg.seq) || typeof msg.uci !== 'string') return;
+  if (msg.seq < history.length) return;
+  if (msg.seq > history.length) { requestSpecSnapshot(); return; }
+  const m = legalMoves(state).find(x => uciOf(x) === msg.uci);
+  if (!m) { requestSpecSnapshot(); return; }
+  if (animating) { spectator.pendingMove = msg; return; }
+  executeMove(m, () => {
+    if (spectator && spectator.pendingMove) {
+      const p = spectator.pendingMove; spectator.pendingMove = null; applySpecMove(p);
+    }
+  });
+}
+function handleSpecMessage(msg) {
+  if (!spectator || !msg || typeof msg !== 'object' || typeof msg.type !== 'string') return;
+  if (msg.to && spectator.mockId && msg.to !== spectator.mockId) return;
+  switch (msg.type) {
+    case 'spec-snapshot': case 'spec-reset': applySpecSnapshot(msg); return;
+    case 'spec-move': applySpecMove(msg); return;
+    case 'spec-end': {
+      if (cleanCode(msg.code) !== spectator.code) return;
+      const ucis = Array.isArray(msg.history)
+        ? msg.history.filter(u => typeof u === 'string').slice(0, 400) : null;
+      if (ucis && ucis.length >= history.length && !animating) replayHistory(ucis);
+      if (msg.white) spectator.white = cleanTourneyName(msg.white) || spectator.white;
+      if (msg.black) spectator.black = cleanTourneyName(msg.black) || spectator.black;
+      endSpectator(String(msg.resultText || 'Pertandingan selesai.').slice(0, 200));
+      return;
+    }
+    case 'spec-count':
+      if (cleanCode(msg.code) === spectator.code && Number.isInteger(msg.count)) {
+        spectator.count = Math.max(0, Math.min(SPEC_MAX, msg.count));
+        if (spectator.connected && !gameOver)
+          specBanner('terhubung langsung · 👁 ' + spectator.count + ' penonton');
+        updateHUD();
+      }
+      return;
+    case 'spec-full':
+      spectator.connected = false; spectator.stopped = true;
+      specBanner('penonton sudah penuh (maksimal ' + SPEC_MAX + ')');
+      updateHUD();
+      return;
+  }
+}
+function requestSpecSnapshot() {
+  if (!spectator || spectator.stopped) return;
+  try {
+    if (spectator.mockChan)
+      spectator.mockChan.postMessage({ from:spectator.mockId, type:'spec-hello', code:spectator.code });
+    else if (spectator.conn && spectator.conn.open)
+      spectator.conn.send({ type:'spec-hello', code:spectator.code });
+  } catch (e) {}
+}
+function teardownSpectator() {
+  if (!spectator) return;
+  clearInterval(spectator.retryTimer); clearTimeout(spectator.retryTimeout);
+  try { requestSpecBye(); } catch (e) {}
+  try { if (spectator.conn) spectator.conn.close(); } catch (e) {}
+  try { if (spectator.peer) spectator.peer.destroy(); } catch (e) {}
+  try { if (spectator.mockChan) spectator.mockChan.close(); } catch (e) {}
+  spectator = null;
+  onlineEl('tourney-banner').classList.remove('visible');
+  onlineEl('btn-undo').style.display = '';
+  onlineEl('btn-restart').style.display = '';
+  const again = onlineEl('over-again');
+  if (again) again.style.display = '';
+}
+function requestSpecBye() {
+  if (!spectator) return;
+  if (spectator.mockChan)
+    spectator.mockChan.postMessage({ from:spectator.mockId, type:'spec-bye', code:spectator.code });
+  else if (spectator.conn && spectator.conn.open)
+    spectator.conn.send({ type:'spec-bye', code:spectator.code });
+}
+function startSpectator(spec) {
+  mode = 'spectator';
+  spectator = { code:spec.code, tcode:spec.tcode, white:spec.white, black:spec.black,
+    connected:false, count:0, resultText:'', pendingMove:null,
+    peer:null, conn:null, mockChan:null, mockId:'', attempts:0,
+    retryTimer:null, retryTimeout:null, stopped:false };
+  humanWhite = true;
+  enterGameUI();
+  onlineEl('online-actions').classList.remove('visible');
+  onlineEl('chat-box').classList.remove('visible');
+  onlineEl('btn-undo').style.display = 'none';
+  onlineEl('btn-restart').style.display = 'none';
+  replayHistory([]);
+  cam.targetTheta = 0; cam.theta = 0;
+  cam.targetPhi = 1.22; cam.targetRadius = isMobile ? 15 : 12.8;
+  specBanner('menunggu pertandingan dimulai…');
+  updateHUD(); sndSelect();
+  if (isMockOnline()) {
+    spectator.mockId = 'spec-' + Math.random().toString(36).slice(2, 8);
+    spectator.mockChan = new BroadcastChannel('rinora-chess-mock-' + spectator.code);
+    spectator.mockChan.onmessage = (e) => handleSpecMessage(e.data);
+    requestSpecSnapshot();
+    spectator.retryTimer = setInterval(() => {
+      if (!spectator || spectator.connected || spectator.stopped) {
+        if (spectator) clearInterval(spectator.retryTimer);
+        return;
+      }
+      spectator.attempts++;
+      if (spectator.attempts > 60) {
+        clearInterval(spectator.retryTimer);
+        specBanner('pertandingan belum dimulai — pastikan host sudah membuka link pertandingannya, lalu muat ulang halaman ini');
+        updateHUD(); return;
+      }
+      requestSpecSnapshot();
+    }, 1500);
+    return;
+  }
+  connectSpectatorPeer();
+}
+function connectSpectatorPeer() {
+  if (!spectator || spectator.connected || spectator.stopped) return;
+  spectator.attempts++;
+  if (spectator.attempts > 30) {
+    specBanner('pertandingan belum dimulai — pastikan host sudah membuka link pertandingannya, lalu muat ulang halaman ini');
+    updateHUD(); return;
+  }
+  specBanner('menunggu pertandingan dimulai… (percobaan ' + spectator.attempts + ')');
+  loadPeerJs().then(() => {
+    if (!spectator || spectator.connected || spectator.stopped) return;
+    const peer = new Peer();
+    spectator.peer = peer;
+    let settled = false;
+    const retry = () => {
+      if (settled) return; settled = true;
+      clearTimeout(spectator && spectator.retryTimeout);
+      try { peer.destroy(); } catch (e) {}
+      if (spectator && !spectator.connected && !spectator.stopped)
+        spectator.retryTimeout = setTimeout(connectSpectatorPeer, 4000);
+    };
+    spectator.retryTimeout = setTimeout(retry, 8000);
+    peer.on('open', () => {
+      if (!spectator) return;
+      const conn = peer.connect('rinora-chess-' + spectator.code.toLowerCase(), { reliable:true });
+      spectator.conn = conn;
+      conn.on('open', () => requestSpecSnapshot());
+      conn.on('data', (data) => {
+        handleSpecMessage(data);
+        if (spectator && spectator.connected) {
+          settled = true; clearTimeout(spectator.retryTimeout);
+        }
+      });
+      conn.on('close', () => {
+        if (spectator && spectator.connected && !gameOver) {
+          spectator.connected = false;
+          specBanner('koneksi ke pertandingan terputus — mencoba lagi…');
+          spectator.attempts = 0;
+          spectator.retryTimeout = setTimeout(connectSpectatorPeer, 3000);
+        } else retry();
+      });
+      conn.on('error', retry);
+    });
+    peer.on('error', retry);
+  }).catch(() => {
+    if (spectator && !spectator.stopped)
+      spectator.retryTimeout = setTimeout(connectSpectatorPeer, 5000);
+  });
+}
 function makeRoomCode() {
   const buf = new Uint8Array(6);
   (window.crypto || {}).getRandomValues ? crypto.getRandomValues(buf)
@@ -3173,6 +3517,8 @@ function startOnlineGame(restoredUcis) {
   online.started = true;
   requestSeq++; thinking = false; animating = false; selected = -1; clearHints();
   enterGameUI();
+  onlineEl('btn-undo').style.display = '';
+  onlineEl('btn-restart').style.display = '';
   onlineEl('online-actions').classList.add('visible');
   onlineEl('chat-box').classList.add('visible');
   onlineEl('btn-online-reconnect').style.display = online.connected ? 'none' : 'block';
@@ -3181,8 +3527,10 @@ function startOnlineGame(restoredUcis) {
   cam.theta = cam.targetTheta;
   cam.targetPhi = 1.22; cam.targetRadius = isMobile ? 15 : 12.8;
   updateHUD(); saveOnlineState(); sndSelect();
+  if (online.role === 'host') { specBroadcast(specSnapshotMsg()); updateSpecCount(); }
 }
 function localMove(m) {
+  if (mode === 'spectator') return; // penonton tidak bisa menggerakkan bidak
   if (mode === 'online') {
     if (!isHumanTurn()) return;
     const seq = history.length;
@@ -3190,6 +3538,8 @@ function localMove(m) {
       setOnlineStatus('Koneksi terputus — langkah tidak terkirim. Hubungkan ulang dulu.');
       return;
     }
+    if (online.role === 'host')
+      specBroadcast({ type:'spec-move', code:online.code, seq, uci:uciOf(m), gameId:online.gameId });
     executeMove(m, () => saveOnlineState());
   } else {
     executeMove(m, () => computerMove());
@@ -3208,6 +3558,8 @@ function applyRemoteMove(msg) {
   const m = legalMoves(state).find(x => uciOf(x) === msg.uci);
   if (!m) return;                                       // langkah ilegal ditolak
   if (animating) { online.pendingMove = msg; return; }
+  if (online.role === 'host')
+    specBroadcast({ type:'spec-move', code:online.code, seq:msg.seq, uci:msg.uci, gameId:online.gameId });
   executeMove(m, () => {
     saveOnlineState();
     if (online.pendingMove) { const p = online.pendingMove; online.pendingMove = null; applyRemoteMove(p); }
@@ -3215,6 +3567,17 @@ function applyRemoteMove(msg) {
 }
 function endOnlineGame(text, result) {
   gameOver = true; online.resultText = text;
+  if (result) {
+    const nm = playerNames();
+    const winnerName = result.winner === 'me'
+      ? (online.myWhite ? nm.white : nm.black)
+      : result.winner === 'opp'
+        ? (online.myWhite ? nm.black : nm.white) : null;
+    online.finishedText = winnerName
+      ? winnerName + ' menang' + (result.reason === 'menyerah' ? ' — lawan menyerah' : '') + '! 🏆'
+      : 'Remis disepakati. 🤝';
+    if (online.role === 'host') specBroadcast(specEndMsg(online.finishedText));
+  }
   if (tourney && result) {
     const winner = result.winner === 'me' ? tourney.me
       : result.winner === 'opp' ? tourney.opp : null;
@@ -3228,11 +3591,12 @@ function endOnlineGame(text, result) {
 function resetOnlineMatch(swapColors) {
   if (swapColors) online.myWhite = !online.myWhite;
   humanWhite = online.myWhite;
-  online.resultText = ''; online.offerKind = null;
+  online.resultText = ''; online.offerKind = null; online.finishedText = '';
   onlineEl('over-modal').classList.remove('visible');
   replayHistory([]);
   cam.targetTheta = online.myWhite ? 0 : Math.PI;
   saveOnlineState(); updateHUD();
+  if (online.role === 'host') specBroadcast(specSnapshotMsg('spec-reset'));
 }
 function handleOnlineMessage(msg, fromPeerId) {
   if (!msg || typeof msg !== 'object' || typeof msg.type !== 'string') return;
@@ -3240,6 +3604,12 @@ function handleOnlineMessage(msg, fromPeerId) {
   switch (msg.type) {
     case 'ping': onlineSend({ type:'pong' }); return;
     case 'pong': return;
+    case 'spec-count':
+      if (online.role === 'guest' && Number.isInteger(msg.count)) {
+        online.spectatorCount = Math.max(0, Math.min(SPEC_MAX, msg.count));
+        if (playing) updateHUD();
+      }
+      return;
     case 'full':
       setOnlineStatus('Room ' + online.code + ' sudah penuh (2 pemain). Minta kode baru ke temanmu.');
       teardownOnline(false); return;
@@ -3264,7 +3634,7 @@ function handleOnlineMessage(msg, fromPeerId) {
         if (ok) ucis = guestHistory;
       }
       onlineSend({ type:'welcome', name:online.myName, hostWhite:online.myWhite,
-        history:ucis, gameId:online.gameId });
+        history:ucis, gameId:online.gameId, specCount:online.spectatorCount });
       setOnlineStatus('Terhubung dengan ' + online.oppName + '. Selamat bertarung!');
       addChat('Sistem', online.oppName + ' bergabung. Selamat bertarung!');
       startOnlineGame(ucis);
@@ -3275,6 +3645,7 @@ function handleOnlineMessage(msg, fromPeerId) {
       online.oppName = tourney ? tourney.opp : cleanName(msg.name);
       online.myWhite = tourney ? false : !msg.hostWhite;
       online.gameId = Number.isInteger(msg.gameId) ? msg.gameId : 1;
+      if (Number.isInteger(msg.specCount)) online.spectatorCount = Math.max(0, Math.min(SPEC_MAX, msg.specCount));
       online.connected = true;
       const ucis = Array.isArray(msg.history) ? msg.history.filter(u => typeof u === 'string').slice(0, 400) : [];
       setOnlineStatus('Terhubung dengan ' + online.oppName + '. Selamat bertarung!');
@@ -3356,11 +3727,13 @@ function startHeartbeat() {
 function teardownOnline(clearSaved) {
   clearInterval(heartbeatTimer); clearTimeout(reconnectTimer);
   try { if (online.conn) online.conn.close(); } catch (e) {}
+  for (const c of online.specConns || []) { try { c.close(); } catch (e) {} }
   try { if (online.peer) online.peer.destroy(); } catch (e) {}
   try { if (online.mockChan) online.mockChan.close(); } catch (e) {}
   online = { active:false, role:null, code:'', myWhite:true, myName:online.myName, oppName:'',
     connected:false, started:false, gameId:1, lastSeen:0, peer:null, conn:null,
-    mockChan:null, mockId:'', pendingMove:null, offerKind:null, resultText:'' };
+    mockChan:null, mockId:'', pendingMove:null, offerKind:null, resultText:'',
+    spectatorCount:0, specConns:[], specMockIds:[], finishedText:'' };
   if (clearSaved) { try { localStorage.removeItem(ONLINE_STORE); } catch (e) {} }
   onlineEl('online-actions').classList.remove('visible');
   onlineEl('chat-box').classList.remove('visible');
@@ -3369,22 +3742,51 @@ function teardownOnline(clearSaved) {
 function wirePeerConn(conn, isHostSide) {
   online.pendingConn = conn;
   conn.on('open', () => {
-    if (online.conn && online.conn !== conn && online.connected) {
-      try { conn.send({ type:'full' }); conn.close(); } catch (e) {}
-      return; // room penuh: pemain ketiga ditolak
-    }
-    online.conn = conn; online.connPeerId = conn.peer;
-    online.lastSeen = Date.now();
     if (!isHostSide) {
+      online.conn = conn; online.connPeerId = conn.peer;
+      online.lastSeen = Date.now();
       onlineSend({ type:'hello', name:online.myName,
         history:(loadOnlineSaved() && loadOnlineSaved().code === online.code)
           ? (loadOnlineSaved().history || []) : history.map(h => h.uci) });
       setOnlineStatus('Kode ditemukan, menyapa host…');
     }
+    // Sisi host: peran koneksi ditentukan pesan pertama (hello = pemain,
+    // spec-hello = penonton). Belum di-assign sebelum itu.
   });
-  conn.on('data', (data) => handleOnlineMessage(data, conn.peer));
-  conn.on('close', () => { if (online.conn === conn) { online.conn = null; onOnlineDisconnected(); } });
-  conn.on('error', () => { if (online.conn === conn) onOnlineDisconnected(); });
+  conn.on('data', (data) => {
+    if (isHostSide && conn._role === 'spectator') {
+      handleSpectatorPeerMessage(conn, data); return;
+    }
+    if (isHostSide && !conn._role) {
+      if (data && data.type === 'spec-hello') {
+        if (cleanCode(data.code) === online.code) registerSpectatorPeer(conn);
+        else { try { conn.close(); } catch (e) {} }
+        return;
+      }
+      if (data && data.type === 'hello') {
+        if (online.conn && online.conn !== conn && online.connected) {
+          try { conn.send({ type:'full' }); conn.close(); } catch (e) {}
+          return; // room penuh: pemain ketiga ditolak
+        }
+        conn._role = 'player';
+        online.conn = conn; online.connPeerId = conn.peer;
+        online.pendingConn = conn;
+        online.lastSeen = Date.now();
+        handleOnlineMessage(data, conn.peer);
+        return;
+      }
+      return; // pesan pertama tidak dikenal: abaikan
+    }
+    handleOnlineMessage(data, conn.peer);
+  });
+  conn.on('close', () => {
+    if (conn._role === 'spectator') { removeSpectatorPeer(conn); return; }
+    if (online.conn === conn) { online.conn = null; onOnlineDisconnected(); }
+  });
+  conn.on('error', () => {
+    if (conn._role === 'spectator') { removeSpectatorPeer(conn); return; }
+    if (online.conn === conn) onOnlineDisconnected();
+  });
 }
 function wireMock(code) {
   online.mockId = online.role + '-' + Math.random().toString(36).slice(2, 8);
@@ -3392,6 +3794,15 @@ function wireMock(code) {
   online.mockChan.onmessage = (e) => {
     const msg = e.data;
     if (!msg || msg.from === online.mockId) return;
+    if (online.role === 'host' && msg.type === 'spec-hello') { handleSpecHelloMock(msg); return; }
+    if (online.role === 'host' && msg.type === 'spec-bye') {
+      online.specMockIds = online.specMockIds.filter(id => id !== msg.from);
+      updateSpecCount(); return;
+    }
+    if (typeof msg.type === 'string' && msg.type.startsWith('spec-')) {
+      if (online.role === 'guest' && msg.type === 'spec-count') handleOnlineMessage(msg, msg.from);
+      return; // pesan penonton tidak mengubah permainan pemain
+    }
     if (online.role === 'host' && msg.type === 'hello') {
       if (online.connected && online.mockGuestId && online.mockGuestId !== msg.from) {
         online.mockChan.postMessage({ from:online.mockId, to:msg.from, type:'full' });
@@ -3547,6 +3958,9 @@ async function copyText(text, okMsg) {
 }
 $('btn-copy-code').onclick = () => copyText(online.code, 'Kode ' + online.code + ' tersalin. Kirim ke temanmu!');
 $('btn-copy-link').onclick = () => copyText(inviteLink(online.code), 'Link invite tersalin. Kirim ke temanmu — ia tinggal membuka link lalu Gabung Room.');
+$('btn-copy-watch-link').onclick = () => copyText(
+  inviteLink(online.code) + '&role=spectator',
+  'Link tonton tersalin. Admin/penonton membuka link itu untuk menonton langsung tanpa bisa menggerakkan bidak.');
 $('btn-share-invite').onclick = async () => {
   const data = { title:'Catur 3D Kerajaan', text:'Ayo bertarung catur online! Kode room: ' + online.code, url:inviteLink(online.code) };
   if (navigator.share) { try { await navigator.share(data); } catch (e) {} }
@@ -3617,7 +4031,7 @@ $('btn-controls-toggle').onclick = () => {
 };
 $('btn-undo').onclick = doUndo;
 $('btn-flip').onclick = () => { cam.targetTheta += Math.PI; sndSelect(); };
-$('btn-restart').onclick = () => { if (mode === 'online') requestRematch(); else { $('over-modal').classList.remove('visible'); newGame(); } };
+$('btn-restart').onclick = () => { if (mode === 'spectator') return; if (mode === 'online') requestRematch(); else { $('over-modal').classList.remove('visible'); newGame(); } };
 $('btn-sound').onclick = () => {
   soundOn = !soundOn;
   $('btn-sound').innerHTML = '<img class="btn-ico" src="../assets/icons/' + (soundOn ? 'sound' : 'mute') + '.png" alt="">' + (soundOn ? 'Suara' : 'Senyap');
@@ -3630,11 +4044,13 @@ $('btn-camfx').onclick = () => {
   sndSelect();
 };
 $('btn-menu').onclick = () => {
+  if (mode === 'spectator') { teardownSpectator(); $('over-modal').classList.remove('visible'); exitToMenuUI(); return; }
   if (mode === 'online' && online.active) { onlineSend({ type:'bye' }); saveOnlineState(); teardownOnline(false); }
   exitToMenuUI();
 };
-$('over-again').onclick = () => { if (mode === 'online') requestRematch(); else { $('over-modal').classList.remove('visible'); newGame(); } };
+$('over-again').onclick = () => { if (mode === 'spectator') return; if (mode === 'online') requestRematch(); else { $('over-modal').classList.remove('visible'); newGame(); } };
 $('over-menu').onclick = () => {
+  if (mode === 'spectator') { teardownSpectator(); $('over-modal').classList.remove('visible'); exitToMenuUI(); return; }
   if (mode === 'online' && online.active) { onlineSend({ type:'bye' }); saveOnlineState(); teardownOnline(false); }
   $('over-modal').classList.remove('visible');
   exitToMenuUI();
@@ -3879,6 +4295,8 @@ if (params.get('test') === '1') {
   const saved = loadOnlineSaved();
   if (saved && saved.myName) document.getElementById('player-name').value = saved.myName;
   refreshResumeButton();
+  const specParams = parseSpectatorParams();
+  if (specParams) { startSpectator(specParams); return; }
   tourney = parseTourneyParams();
   if (tourney) {
     setMode('online');
@@ -3925,7 +4343,12 @@ if (params.get('test') === '1') {
 window.__chess = { legalMoves, findBestMove, startState, parseFEN, gameStatus, applySkin, applyEnv, fxStats, renderer, scene,
   onlineState:() => ({ mode, code:online.code, role:online.role, connected:online.connected,
     started:online.started, myWhite:online.myWhite, history:history.map(h => h.uci),
-    turn:state.turn, gameOver, animating, oppName:online.oppName }),
+    turn:state.turn, gameOver, animating, oppName:online.oppName,
+    spectatorCount:online.spectatorCount }),
+  spectatorState:() => spectator ? { code:spectator.code, white:spectator.white,
+    black:spectator.black, connected:spectator.connected, count:spectator.count,
+    history:history.map(h => h.uci), turn:state.turn, gameOver,
+    resultText:spectator.resultText } : null,
   tourneyState:() => tourney ? { tcode:tourney.tcode, match:tourney.match, role:tourney.role,
     me:tourney.me, opp:tourney.opp, white:tourney.white, black:tourney.black,
     acked:tourney.acked, report:tourney.report } : null,
