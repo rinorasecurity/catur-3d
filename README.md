@@ -28,7 +28,13 @@ https://raw.githack.com/rinorasecurity/catur-3d/main/game/index.html
   Tournament app — the first player is host/White, the second guest/Black,
   and both devices report the finished result back to the admin's bracket
   (the bracket only advances when both reports agree; a copyable result
-  code is the offline fallback)
+  code is the offline fallback). Admins/spectators can watch a match
+  live via a spectator link (`role=spectator`): the host streams the
+  position snapshot and every new move in real time, spectators are
+  view-only (no moves, resign/draw, undo, rematch, or chat; max 20),
+  and both players see a live "👁 N penonton" indicator. A spectator
+  link for a regular online room can be copied from the invite box
+  ("👁 Salin Link Tonton")
 - **Computer levels 1–10:** level 1 blunders often, level 10 searches
   deepest (custom alpha-beta engine with quiescence search, running in a
   Web Worker so the UI never freezes)
