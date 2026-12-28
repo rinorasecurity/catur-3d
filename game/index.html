@@ -78,6 +78,12 @@
   .promo-row { display:flex; gap:10px; justify-content:center; }
   .promo-row button { font-size:44px; width:76px; height:76px; line-height:1; }
   .modal .row { margin-top:6px; }
+  #anime-pop { position:fixed; z-index:25; pointer-events:none; left:50%; top:38%;
+    transform:translate(-50%,-50%) scale(0) rotate(-8deg); opacity:0;
+    font-family:'Arial Black','Segoe UI',system-ui,sans-serif; font-weight:900; font-style:italic;
+    font-size:clamp(38px,9vw,76px); letter-spacing:1px; color:#ffe94d;
+    -webkit-text-stroke:2px #7a1d00; text-shadow:3px 3px 0 #e63c1e, 6px 6px 0 rgba(0,0,0,.45), 0 0 26px rgba(255,180,0,.75);
+    white-space:nowrap; }
   #test-results { position:fixed; inset:auto 0 0 0; z-index:99; background:#000; color:#7f7; font-size:12px;
     white-space:pre-wrap; max-height:60vh; overflow:auto; display:none; padding:10px; }
 
@@ -93,6 +99,7 @@
 <body>
 <div id="game"></div>
 <div id="vignette"></div>
+<div id="anime-pop"></div>
 
 <div id="menu">
   <div class="card panel">
@@ -168,6 +175,12 @@
         <option value="kota">🌆 Papan: Kota</option>
         <option value="langit">☁️ Papan: Istana Langit</option>
       </select>
+      <select id="anim-speed" title="Kecepatan animasi" style="font:inherit;font-weight:700;color:#f5e9d5;background:linear-gradient(160deg,#4a2f16,#2c1a0b);border:1px solid rgba(212,175,55,.6);border-radius:11px;padding:8px 10px">
+        <option value="0.65">🐢 Animasi: Santai</option>
+        <option value="1" selected>✨ Animasi: Normal</option>
+        <option value="1.6">⚡ Animasi: Cepat</option>
+      </select>
+      <button id="btn-camfx">🎥 Efek Kamera: ON</button>
       <button id="btn-menu">☰ Menu</button>
     </div>
   </div>
@@ -615,6 +628,27 @@ function thock(deep) {
 }
 const sndMove = () => thock(false);
 const sndCapture = () => { thock(true); beep(520, 0.16, 'triangle', 0.1, 240); };
+function whoosh() {
+  if (!soundOn) return;
+  try {
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    const t = audioCtx.currentTime, len = audioCtx.sampleRate * 0.28;
+    const buf = audioCtx.createBuffer(1, len, audioCtx.sampleRate), d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.sin(i / len * Math.PI);
+    const src = audioCtx.createBufferSource(); src.buffer = buf;
+    const f = audioCtx.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = 1.4;
+    f.frequency.setValueAtTime(500, t);
+    f.frequency.exponentialRampToValueAtTime(3200, t + 0.22);
+    const g = audioCtx.createGain(); g.gain.value = 0.22;
+    src.connect(f).connect(g).connect(audioCtx.destination); src.start(t);
+  } catch (e) {}
+}
+const sndCaptureAnime = () => {
+  thock(true);
+  beep(180, 0.18, 'square', 0.10, 60);                       // pop impact
+  [880, 1174, 1568].forEach((f, i) => setTimeout(() => beep(f, 0.16, 'triangle', 0.09), 60 + i * 70)); // chime
+  setTimeout(() => beep(620, 0.22, 'sine', 0.08, 1240), 240); // bintang berputar
+};
 const sndCheck = () => { beep(880, 0.18, 'triangle', 0.12); setTimeout(() => beep(1174, 0.22, 'triangle', 0.12), 130); };
 const sndSelect = () => beep(660, 0.06, 'sine', 0.05);
 const sndWin = () => [523, 659, 784, 1046].forEach((f, i) => setTimeout(() => beep(f, 0.35, 'triangle', 0.12), i * 160));
@@ -638,17 +672,18 @@ scene.fog = new THREE.Fog(0x160b05, 18, 42);
 const camera = new THREE.PerspectiveCamera(46, innerWidth / innerHeight, 0.1, 100);
 
 // Kamera orbit manual
-const cam = { theta:0, phi:0.92, radius:11.5, targetTheta:0, targetPhi:0.92, targetRadius:11.5, lookY:0.2 };
+const cam = { theta:0, phi:0.92, radius:11.5, targetTheta:0, targetPhi:0.92, targetRadius:11.5, lookY:0.2, punch:0, focus:new THREE.Vector3() };
 function applyCamera() {
   cam.theta += (cam.targetTheta - cam.theta) * 0.07;
   cam.phi += (cam.targetPhi - cam.phi) * 0.07;
   cam.radius += (cam.targetRadius - cam.radius) * 0.07;
   const sp = Math.sin(cam.phi);
+  const rEff = cam.radius - cam.punch * 1.7;
   camera.position.set(
-    cam.radius * sp * Math.sin(cam.theta),
-    cam.radius * Math.cos(cam.phi),
-    cam.radius * sp * Math.cos(cam.theta));
-  camera.lookAt(0, cam.lookY, 0);
+    rEff * sp * Math.sin(cam.theta),
+    rEff * Math.cos(cam.phi),
+    rEff * sp * Math.cos(cam.theta));
+  camera.lookAt(cam.focus.x * cam.punch * 0.55, cam.lookY + cam.punch * 0.25, cam.focus.z * cam.punch * 0.55);
 }
 
 // Pencahayaan hangat kerajaan
@@ -969,6 +1004,154 @@ function updateTweens(dt) {
     const k = Math.min(1, tw.t / tw.dur);
     tw.onUpdate(tw.ease(k), k);
     if (k >= 1) { tweens.splice(i, 1); if (tw.onDone) tw.onDone(); }
+  }
+}
+
+
+/* ---------- Efek anime: bintang, hati, ring, teks pop ---------- */
+let animSpeed = 1, camFx = true, timeScale = 1;
+const fxStats = { captures:0, pops:0, impacts:0 };
+function fxTexture(kind) {
+  const c = document.createElement('canvas'); c.width = c.height = 128;
+  const x = c.getContext('2d');
+  x.translate(64, 64);
+  if (kind === 'star') {
+    x.beginPath();
+    for (let i = 0; i < 10; i++) {
+      const r = i % 2 ? 24 : 56, a = i * Math.PI / 5 - Math.PI / 2;
+      x[i ? 'lineTo' : 'moveTo'](Math.cos(a) * r, Math.sin(a) * r);
+    }
+    x.closePath(); x.fillStyle = '#fff'; x.fill();
+    x.lineWidth = 5; x.strokeStyle = 'rgba(122,29,0,.85)'; x.stroke();
+  } else if (kind === 'heart') {
+    x.beginPath();
+    x.moveTo(0, 44);
+    x.bezierCurveTo(-58, 2, -40, -48, -14, -48);
+    x.bezierCurveTo(-3, -48, 0, -38, 0, -30);
+    x.bezierCurveTo(0, -38, 3, -48, 14, -48);
+    x.bezierCurveTo(40, -48, 58, 2, 0, 44);
+    x.fillStyle = '#fff'; x.fill();
+    x.lineWidth = 5; x.strokeStyle = 'rgba(122,0,40,.8)'; x.stroke();
+  } else if (kind === 'bang') {
+    x.font = '900 96px Arial'; x.textAlign = 'center'; x.textBaseline = 'middle';
+    x.lineWidth = 14; x.strokeStyle = '#7a1d00'; x.strokeText('!', 0, 4);
+    x.fillStyle = '#fff'; x.fillText('!', 0, 4);
+  } else if (kind === 'xeyes') {
+    x.font = '900 52px Arial'; x.textAlign = 'center'; x.textBaseline = 'middle';
+    x.lineWidth = 10; x.strokeStyle = 'rgba(0,0,0,.75)';
+    x.strokeText('✖ ✖', 0, 0); x.fillStyle = '#fff'; x.fillText('✖ ✖', 0, 0);
+  } else { // glow / ghost
+    const g = x.createRadialGradient(0, 0, 2, 0, 0, 60);
+    g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.45, 'rgba(255,255,255,.45)');
+    g.addColorStop(1, 'rgba(255,255,255,0)');
+    x.fillStyle = g; x.beginPath(); x.arc(0, 0, 60, 0, Math.PI * 2); x.fill();
+  }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+const FX_TEX = { star:fxTexture('star'), heart:fxTexture('heart'), bang:fxTexture('bang'),
+  xeyes:fxTexture('xeyes'), glow:fxTexture('glow') };
+const fxPool = [];
+for (let i = 0; i < 72; i++) {
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map:FX_TEX.star, transparent:true, depthWrite:false }));
+  sp.visible = false; scene.add(sp);
+  fxPool.push({ sp, life:0, max:1, vel:new THREE.Vector3(), spin:0, size:0.3, grav:0, active:false });
+}
+function spawnFx(pos, kind, color, count, speed, life, size, grav) {
+  let spawned = 0;
+  for (const f of fxPool) {
+    if (f.active) continue;
+    f.active = true; f.life = 0; f.max = (life || 0.8) * (0.75 + Math.random() * 0.5);
+    f.grav = grav === undefined ? 3.2 : grav;
+    f.size = (size || 0.3) * (0.7 + Math.random() * 0.7);
+    f.spin = (Math.random() - 0.5) * 9;
+    const a = Math.random() * Math.PI * 2, sp = (speed || 1.6) * (0.35 + Math.random() * 0.85);
+    f.vel.set(Math.cos(a) * sp * 0.7, (0.7 + Math.random() * 0.9) * sp * 0.8, Math.sin(a) * sp * 0.7);
+    f.sp.material.map = FX_TEX[kind] || FX_TEX.star;
+    f.sp.material.color.set(color);
+    f.sp.material.opacity = 1;
+    f.sp.material.rotation = Math.random() * Math.PI;
+    f.sp.position.copy(pos);
+    f.sp.scale.setScalar(0.01);
+    f.sp.visible = true;
+    if (++spawned >= count) break;
+  }
+}
+const ringPool = [];
+for (let i = 0; i < 8; i++) {
+  const r = new THREE.Mesh(new THREE.RingGeometry(0.42, 0.52, 40),
+    new THREE.MeshBasicMaterial({ color:0xffd94d, transparent:true, opacity:0, depthWrite:false, side:THREE.DoubleSide }));
+  r.rotation.x = -Math.PI / 2; r.position.y = 0.04; r.visible = false;
+  scene.add(r);
+  ringPool.push({ mesh:r, life:0, max:0.55, active:false });
+}
+function spawnRing(pos, color, big) {
+  const r = ringPool.find(x => !x.active) || ringPool[0];
+  r.active = true; r.life = 0; r.max = big ? 0.8 : 0.55; r.big = big ? 3.4 : 2.1;
+  r.mesh.material.color.set(color);
+  r.mesh.position.set(pos.x, 0.045, pos.z);
+  r.mesh.scale.setScalar(0.3); r.mesh.visible = true;
+}
+function updateFx(dt) {
+  for (const f of fxPool) {
+    if (!f.active) continue;
+    f.life += dt;
+    const k = f.life / f.max;
+    if (k >= 1) { f.active = false; f.sp.visible = false; continue; }
+    f.vel.y -= f.grav * dt;
+    f.sp.position.addScaledVector(f.vel, dt);
+    if (f.sp.position.y < 0.05) { f.sp.position.y = 0.05; f.vel.y *= -0.35; }
+    const pop = k < 0.18 ? k / 0.18 : 1;
+    f.sp.scale.setScalar(Math.max(0.01, f.size * pop * (1 - Math.max(0, k - 0.7) / 0.3 * 0.6)));
+    f.sp.material.rotation += f.spin * dt;
+    f.sp.material.opacity = k > 0.65 ? 1 - (k - 0.65) / 0.35 : 1;
+  }
+  for (const r of ringPool) {
+    if (!r.active) continue;
+    r.life += dt;
+    const k = Math.min(1, r.life / r.max);
+    r.mesh.scale.setScalar(0.3 + k * r.big);
+    r.mesh.material.opacity = 0.9 * (1 - k);
+    if (k >= 1) { r.active = false; r.mesh.visible = false; }
+  }
+  updatePop();
+}
+/* Teks pop-up ala anime, diproyeksikan dari posisi 3D */
+const popEl = document.getElementById('anime-pop');
+let popState = null;
+const POP_WORDS = ['BAM!', 'POW!', 'K.O.!', 'MANTAP!', 'HIAAA!', 'DUAR!', 'WUSH!', 'KENA!'];
+function showPop(text, worldPos, color, big) {
+  popState = { text, pos:worldPos.clone(), t0:performance.now(), big:!!big };
+  popEl.textContent = text;
+  popEl.style.color = color || '#ffe94d';
+  popEl.style.fontSize = big ? 'clamp(48px,12vw,104px)' : '';
+  fxStats.pops++;
+}
+const _pv = new THREE.Vector3();
+function updatePop() {
+  if (!popState) return;
+  const age = (performance.now() - popState.t0) / 1000;
+  const hold = timeScale < 0.2; // mode screenshot: tahan teks
+  if (age > 1.15 && !hold) { popState = null; popEl.style.opacity = 0; return; }
+  _pv.copy(popState.pos); _pv.y += 1.15 + Math.min(age, 0.6) * 0.55;
+  _pv.project(camera);
+  const x = (_pv.x * 0.5 + 0.5) * innerWidth, y = (-_pv.y * 0.5 + 0.5) * innerHeight;
+  const grow = age < 0.16 ? (age / 0.16) : 1;
+  const overshoot = 1 + Math.sin(Math.min(1, age / 0.3) * Math.PI) * 0.35;
+  const fade = age > 0.85 && !hold ? 1 - (age - 0.85) / 0.3 : 1;
+  popEl.style.left = x + 'px'; popEl.style.top = y + 'px';
+  popEl.style.opacity = Math.max(0, fade);
+  popEl.style.transform = 'translate(-50%,-50%) scale(' + (grow * overshoot).toFixed(3) +
+    ') rotate(' + (-8 + Math.sin(age * 9) * 3).toFixed(1) + 'deg)';
+}
+function confettiRain(center) {
+  const colors = [0xffe94d, 0xff5a8a, 0x5ad2ff, 0x8aff5a, 0xc45aff, 0xff9a3c];
+  for (let i = 0; i < 5; i++) {
+    setTimeout(() => {
+      const pos = new THREE.Vector3(center.x + (Math.random() - 0.5) * 5, 2.6 + Math.random(), center.z + (Math.random() - 0.5) * 5);
+      spawnFx(pos, i % 2 ? 'heart' : 'star', colors[i % colors.length], 16, 1.5, 1.5, 0.3, 2.2);
+      spawnRing(new THREE.Vector3(center.x, 0, center.z), colors[i % colors.length], true);
+    }, i * 220);
   }
 }
 
@@ -1736,7 +1919,16 @@ function doUndo() {
   sndSelect();
 }
 
-/* ---------- Animasi langkah ---------- */
+/* ---------- Animasi langkah & capture ala anime ---------- */
+const MOVE_STYLE = {
+  // height: tinggi busur, spin: putaran saat jalan, squash: kelenturan, lean: kemiringan badan
+  p:{ height:0.55, spin:0.9,  squash:0.30, lean:0.16 },   // pion melompat kecil lucu
+  n:{ height:1.35, spin:6.28, squash:0.24, lean:0.22 },   // kuda melompat tinggi berputar penuh
+  b:{ height:0.42, spin:1.8,  squash:0.16, lean:0.34 },   // gajah meluncur miring
+  r:{ height:0.30, spin:0.25, squash:0.10, lean:0.10 },   // benteng meluncur tegas
+  q:{ height:0.85, spin:3.14, squash:0.18, lean:0.20 },   // ratu anggun berputar
+  k:{ height:0.50, spin:0.5,  squash:0.14, lean:0.12 }    // raja melangkah megah
+};
 function animateMoveMesh(m, capturedPiece, done) {
   const mesh = pieceMeshes[m.f];
   const capSq = m.ep ? m.t + (isWhitePiece(state.b[m.t] || 'P') ? 8 : -8) : m.t;
@@ -1745,14 +1937,30 @@ function animateMoveMesh(m, capturedPiece, done) {
   if (victim) pieceMeshes[capSq] = null;
   pieceMeshes[m.t] = mesh;
   if (!mesh) { if (done) done(); return; }
+  const type = mesh.userData.type;
+  const style = MOVE_STYLE[type] || MOVE_STYLE.p;
+  const capture = !!victim;
   mesh.userData.animating = true;
   mesh.userData.sq = m.t;
-  const from = mesh.position.clone();
+  const from = mesh.position.clone(); from.y = 0;
   const tp = sqPos(m.t);
-  const dist = Math.hypot(tp.x - from.x, tp.z - from.z);
-  const isKnight = mesh.userData.type === 'n';
-  const height = isKnight ? 1.15 : 0.45 + dist * 0.14;
-  const dur = Math.min(0.85, 0.38 + dist * 0.09);
+  const to = new THREE.Vector3(tp.x, 0, tp.z);
+  const dx = to.x - from.x, dz = to.z - from.z;
+  const dist = Math.max(0.001, Math.hypot(dx, dz));
+  const dirX = dx / dist, dirZ = dz / dist;
+  const faceYaw = Math.atan2(-dx, -dz);
+  const baseYaw = mesh.userData.baseRotY;
+  const height = style.height + Math.min(0.45, dist * 0.07);
+  const dur = capture ? 1.02 : Math.min(0.92, 0.66 + dist * 0.045);
+  const ANT = 0.16, IMP = 0.82; // fase antisipasi & momen impact
+  let impacted = false, lastTrail = -1, lastLine = -1;
+  // Aura persiapan saat mau memakan
+  if (capture) {
+    spawnRing(from, mesh.userData.white ? 0xffd94d : 0xff5ad2, false);
+    spawnFx(new THREE.Vector3(from.x, 0.55, from.z), 'glow',
+      mesh.userData.white ? 0xffd94d : 0xff5ad2, 2, 0.25, 0.5, 1.05, 0);
+    whoosh();
+  }
   // Bidak benteng ikut rokade
   let rookMesh = null, rookFrom = null, rookTo = null;
   if (m.castle) {
@@ -1763,58 +1971,161 @@ function animateMoveMesh(m, capturedPiece, done) {
     if (rookMesh) {
       pieceMeshes[rf] = null; pieceMeshes[rt] = rookMesh;
       rookMesh.userData.animating = true; rookMesh.userData.sq = rt;
-      rookFrom = rookMesh.position.clone();
-      rookTo = sqPos(rt);
+      rookFrom = rookMesh.position.clone(); rookFrom.y = 0;
+      const rp = sqPos(rt); rookTo = new THREE.Vector3(rp.x, 0, rp.z);
     }
   }
-  if (victim) {
-    victim.userData.animating = true;
-    const vp = victim.position.clone();
-    tween(0.55, (k) => {
-      victim.rotation.x = (victim.userData.white ? -1 : 1) * k * Math.PI * 0.52;
-      victim.position.y = Math.sin(k * Math.PI) * 0.35 - k * 0.12;
-      const sc = 1 - k * 0.55;
-      victim.scale.setScalar(Math.max(0.05, sc));
-    }, () => {
-      burst(new THREE.Vector3(vp.x, 0.45, vp.z), victim.userData.white ? 0xffe9a8 : 0xb46bff, 46, 1.9);
-      piecesGroup.remove(victim);
-    });
+  function doImpact() {
+    impacted = true;
+    fxStats.impacts++;
+    const at = new THREE.Vector3(to.x, 0.55, to.z);
+    if (capture) {
+      fxStats.captures++;
+      const word = POP_WORDS[Math.floor(Math.random() * POP_WORDS.length)];
+      showPop(word, at, Math.random() < 0.5 ? '#ffe94d' : '#ff8ad2', false);
+      spawnFx(at, 'star', 0xffe94d, 18, 2.4, 0.95, 0.34);
+      spawnFx(at, 'heart', 0xff5a8a, 10, 1.9, 1.05, 0.30);
+      spawnFx(at, 'glow', 0xffb03c, 3, 0.4, 0.4, 1.15, 0);
+      burst(at, victim.userData.white ? 0xffe9a8 : 0xb46bff, 42, 2.1);
+      spawnRing(to, 0xffd94d, true);
+      sndCaptureAnime();
+      if (camFx) { cam.punch = 1; cam.focus.copy(to); }
+      // Korban terlempar berputar, mata X + bintang pusing
+      victim.userData.animating = true;
+      const vp = victim.position.clone();
+      const dizzy = new THREE.Group();
+      for (let i = 0; i < 3; i++) {
+        const st = new THREE.Sprite(new THREE.SpriteMaterial({ map:FX_TEX.star, color:0xffe94d, transparent:true, depthWrite:false }));
+        st.scale.setScalar(0.26); dizzy.add(st);
+      }
+      const xe = new THREE.Sprite(new THREE.SpriteMaterial({ map:FX_TEX.xeyes, transparent:true, depthWrite:false }));
+      xe.scale.set(0.55, 0.28, 1); xe.position.y = 0.55; dizzy.add(xe);
+      dizzy.position.copy(vp).y += 1.0;
+      scene.add(dizzy);
+      const spinDir = Math.random() < 0.5 ? 1 : -1;
+      tween(0.78, (e, k) => {
+        victim.position.x = vp.x + dirX * k * 1.35;
+        victim.position.z = vp.z + dirZ * k * 1.35;
+        victim.position.y = Math.sin(k * Math.PI) * 1.05 - k * k * 0.25;
+        victim.rotation.x = spinDir * k * Math.PI * 2.2;
+        victim.rotation.z = k * Math.PI * 0.8;
+        const sc = k > 0.72 ? Math.max(0.02, 1 - (k - 0.72) / 0.28) : 1 + Math.sin(k * Math.PI) * 0.12;
+        victim.scale.setScalar(sc);
+        dizzy.position.set(victim.position.x, victim.position.y + 1.05, victim.position.z);
+        dizzy.children.forEach((c, i) => {
+          if (i < 3) {
+            const a = performance.now() / 160 + i * 2.09;
+            c.position.set(Math.cos(a) * 0.34, Math.sin(a * 1.7) * 0.08, Math.sin(a) * 0.34);
+            c.material.rotation = a;
+          }
+        });
+        dizzy.visible = k < 0.92;
+      }, () => { piecesGroup.remove(victim); scene.remove(dizzy); }, x => x);
+      if (typeof params !== 'undefined' && params.get('shot') === 'capture') timeScale = 0.045;
+    } else {
+      // Mendarat: debu bintang kecil + ring
+      spawnFx(new THREE.Vector3(to.x, 0.16, to.z), 'star', 0xffd98a, 8, 1.1, 0.6, 0.2);
+      spawnRing(to, 0xffd98a, false);
+      burst(new THREE.Vector3(to.x, 0.1, to.z), 0xd9b078, 12, 0.75);
+    }
   }
-  tween(dur, (k) => {
-    mesh.position.x = from.x + (tp.x - from.x) * k;
-    mesh.position.z = from.z + (tp.z - from.z) * k;
-    mesh.position.y = Math.sin(k * Math.PI) * height;
-    mesh.rotation.y = mesh.userData.baseRotY + Math.sin(k * Math.PI) * 0.35;
-    if (rookMesh) {
-      rookMesh.position.x = rookFrom.x + (rookTo.x - rookFrom.x) * k;
-      rookMesh.position.z = rookFrom.z + (rookTo.z - rookFrom.z) * k;
-      rookMesh.position.y = Math.sin(k * Math.PI) * 0.4;
+  tween(dur, (e, k) => {
+    if (k < ANT) {
+      // Antisipasi: jongkok, mundur sedikit, miring menjauhi arah
+      const a = k / ANT, s = Math.sin(a * Math.PI * 0.5);
+      mesh.position.set(from.x - dirX * 0.14 * s, 0, from.z - dirZ * 0.14 * s);
+      mesh.scale.set(1 + style.squash * 0.55 * s, 1 - style.squash * s, 1 + style.squash * 0.55 * s);
+      mesh.rotation.set(dirZ * style.lean * s, baseYaw + (faceYaw - baseYaw) * a * 0.6, -dirX * style.lean * s);
+      if (victim) { // korban gemetar ketakutan
+        victim.rotation.z = Math.sin(performance.now() / 26) * 0.035 * a;
+        victim.scale.setScalar(1 + Math.sin(performance.now() / 40) * 0.02 * a);
+      }
+    } else if (k < IMP) {
+      // Terbang / meluncur dengan busur, squash & stretch, putaran khas bidak
+      const t = (k - ANT) / (IMP - ANT);
+      const ease = capture ? t * t * (3 - 2 * t) * 0.35 + t * t * t * 0.65  // menerjang makin cepat
+                           : t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+      mesh.position.x = from.x + dx * ease;
+      mesh.position.z = from.z + dz * ease;
+      mesh.position.y = Math.sin(t * Math.PI) * height;
+      const stretch = Math.sin(t * Math.PI);
+      mesh.scale.set(1 - style.squash * 0.4 * stretch, 1 + style.squash * 0.75 * stretch, 1 - style.squash * 0.4 * stretch);
+      const wiggle = type === 'p' ? Math.sin(t * Math.PI * 4) * 0.22 : 0;
+      mesh.rotation.set(dirZ * style.lean * Math.cos(t * Math.PI), faceYaw + style.spin * t + wiggle,
+        -dirX * style.lean * Math.cos(t * Math.PI));
+      // Jejak bintang / afterimage
+      if (k - lastTrail > 0.055) {
+        lastTrail = k;
+        spawnFx(new THREE.Vector3(mesh.position.x, mesh.position.y + 0.35, mesh.position.z),
+          capture ? 'star' : 'glow', capture ? 0xffd94d : 0xffe9a8, capture ? 3 : 2, 0.35, 0.5, capture ? 0.24 : 0.55, 0.6);
+      }
+      // Garis kecepatan ala anime saat menerjang
+      if (capture && t > 0.25 && k - lastLine > 0.045) {
+        lastLine = k;
+        const back = new THREE.Vector3(
+          mesh.position.x - dirX * 0.5 + (Math.random() - 0.5) * 0.7,
+          mesh.position.y + 0.3 + Math.random() * 0.6,
+          mesh.position.z - dirZ * 0.5 + (Math.random() - 0.5) * 0.7);
+        spawnFx(back, 'glow', 0xffffff, 2, 0.15, 0.32, 0.85, 0);
+      }
+      if (victim) {
+        victim.rotation.z = Math.sin(performance.now() / 22) * 0.05;
+        victim.scale.setScalar(1.04);
+      }
+      if (rookMesh) {
+        rookMesh.position.x = rookFrom.x + (rookTo.x - rookFrom.x) * ease;
+        rookMesh.position.z = rookFrom.z + (rookTo.z - rookFrom.z) * ease;
+        rookMesh.position.y = Math.sin(t * Math.PI) * 0.55;
+        rookMesh.rotation.y = rookMesh.userData.baseRotY + t * Math.PI * 2;
+      }
+    } else {
+      if (!impacted) doImpact();
+      // Mendarat memantul + pose kemenangan bila memakan
+      const l = (k - IMP) / (1 - IMP);
+      const bounce = Math.abs(Math.sin(l * Math.PI)) * (capture ? 0.34 : 0.13) * (1 - l * 0.55);
+      mesh.position.set(to.x, bounce, to.z);
+      const squashL = Math.sin(Math.min(1, l * 1.6) * Math.PI);
+      mesh.scale.set(1 + style.squash * 0.5 * squashL, 1 - style.squash * 0.7 * squashL, 1 + style.squash * 0.5 * squashL);
+      const endYaw = baseYaw + Math.round((faceYaw + style.spin - baseYaw) / (Math.PI * 2)) * Math.PI * 2;
+      const fromYaw = faceYaw + style.spin;
+      mesh.rotation.set(0, fromYaw + (endYaw - fromYaw) * l + (capture ? Math.sin(l * Math.PI * 2) * 0.3 : 0), 0);
+      if (rookMesh) {
+        rookMesh.position.set(rookTo.x, Math.abs(Math.sin(l * Math.PI)) * 0.1, rookTo.z);
+        rookMesh.rotation.y = rookMesh.userData.baseRotY;
+      }
     }
   }, () => {
-    mesh.position.set(tp.x, 0, tp.z);
-    mesh.rotation.y = mesh.userData.baseRotY;
+    if (!impacted) doImpact();
+    mesh.position.set(to.x, 0, to.z);
+    mesh.rotation.set(0, baseYaw, 0);
+    mesh.scale.setScalar(1);
     mesh.userData.animating = false;
-    if (rookMesh) { rookMesh.position.set(rookTo.x, 0, rookTo.z); rookMesh.userData.animating = false; }
-    burst(new THREE.Vector3(tp.x, 0.12, tp.z), 0xffd98a, 14, 0.8);
+    if (rookMesh) {
+      rookMesh.position.set(rookTo.x, 0, rookTo.z);
+      rookMesh.rotation.set(0, rookMesh.userData.baseRotY, 0);
+      rookMesh.userData.animating = false;
+    }
     if (m.promo) {
-      // Transformasi promosi bercahaya
       const white = mesh.userData.white;
       piecesGroup.remove(mesh);
       const fresh = buildPiece(m.promo, white, currentSkin);
-      fresh.position.set(tp.x, 0, tp.z);
+      fresh.position.set(to.x, 0, to.z);
       fresh.userData.sq = m.t;
       fresh.traverse(o => { o.userData.sqRef = fresh; });
       fresh.scale.setScalar(0.2);
       piecesGroup.add(fresh);
       pieceMeshes[m.t] = fresh;
-      burst(new THREE.Vector3(tp.x, 0.7, tp.z), 0xffe94d, 60, 2.2);
+      burst(new THREE.Vector3(to.x, 0.7, to.z), 0xffe94d, 60, 2.2);
+      spawnFx(new THREE.Vector3(to.x, 0.8, to.z), 'star', 0xffe94d, 20, 2.0, 1.0, 0.32);
+      showPop('PROMOSI!', new THREE.Vector3(to.x, 0.6, to.z), '#8aff5a', false);
       tween(0.55, (k) => {
-        fresh.scale.setScalar(0.2 + 0.8 * k);
+        fresh.scale.setScalar(0.2 + 0.8 * k + Math.sin(k * Math.PI) * 0.18);
         fresh.rotation.y = fresh.userData.baseRotY + (1 - k) * Math.PI * 2;
-      }, () => { fresh.scale.setScalar(1); fresh.rotation.y = fresh.userData.baseRotY; });
+        fresh.position.y = Math.sin(k * Math.PI) * 0.35;
+      }, () => { fresh.scale.setScalar(1); fresh.position.y = 0; fresh.rotation.y = fresh.userData.baseRotY; });
     }
     if (done) done();
-  });
+  }, x => x);
 }
 function executeMove(m, after) {
   pushUndo();
@@ -1828,8 +2139,21 @@ function executeMove(m, after) {
   animateMoveMesh(m, captured, () => {
     animating = false;
     const st = gameStatus(state);
-    if (captured) sndCapture(); else sndMove();
-    if (st === 'check' || st === 'mate') setTimeout(sndCheck, 120);
+    if (!captured) sndMove();
+    if (st === 'check' || st === 'mate') {
+      setTimeout(sndCheck, 120);
+      const kp = sqPos(findKing(state, state.turn === 'w'));
+      const kPos = new THREE.Vector3(kp.x, 0.8, kp.z);
+      spawnFx(kPos, 'bang', 0xff4030, 1, 0.05, 1.1, 0.85, -0.4);
+      spawnFx(kPos, 'star', 0xff5a3c, 12, 1.7, 0.8, 0.28);
+      if (st === 'mate') {
+        showPop('SKAKMAT!', kPos, '#ff5a8a', true);
+        confettiRain(kPos);
+        if (camFx) { cam.punch = 1; cam.focus.copy(kPos); }
+      } else {
+        showPop('SKAK!', kPos, '#ff8a5a', false);
+      }
+    }
     updateHUD();
     if (st === 'mate' || st === 'stalemate' || st === 'draw') {
       gameOver = true;
@@ -2033,6 +2357,13 @@ $('btn-sound').onclick = () => {
   soundOn = !soundOn;
   $('btn-sound').textContent = soundOn ? '🔊 Suara' : '🔇 Senyap';
 };
+$('anim-speed').onchange = (e) => { animSpeed = +e.target.value; sndSelect(); };
+$('btn-camfx').onclick = () => {
+  camFx = !camFx;
+  $('btn-camfx').textContent = camFx ? '🎥 Efek Kamera: ON' : '🎥 Efek Kamera: OFF';
+  if (!camFx) cam.punch = 0;
+  sndSelect();
+};
 $('btn-menu').onclick = () => {
   playing = false;
   $('menu').style.display = 'flex';
@@ -2065,9 +2396,11 @@ function animate() {
   }
   // Kamera sinematik di menu
   if (!playing && !dragStart) cam.targetTheta += dt * 0.07;
+  cam.punch = Math.max(0, cam.punch - dt * 1.9);
   applyCamera();
-  updateTweens(dt);
-  updateBursts(dt);
+  updateTweens(dt * animSpeed * timeScale);
+  updateBursts(dt * timeScale);
+  updateFx(dt * timeScale);
   // Lilin berkelip
   candleL.intensity = 13 + Math.sin(elapsed * 9.3) * 2.2 + Math.sin(elapsed * 23.7) * 1.2;
   candleR.intensity = 13 + Math.cos(elapsed * 8.1) * 2.2 + Math.sin(elapsed * 19.3) * 1.2;
@@ -2094,8 +2427,10 @@ function animate() {
     // Raja skak bergetar
     if (i === checkSq) {
       const p = sqPos(i);
-      mesh.position.x = p.x + Math.sin(elapsed * 34) * 0.028;
-      mesh.position.z = p.z + Math.cos(elapsed * 29) * 0.028;
+      mesh.position.x = p.x + Math.sin(elapsed * 38) * 0.045;
+      mesh.position.z = p.z + Math.cos(elapsed * 33) * 0.045;
+      mesh.position.y = Math.abs(Math.sin(elapsed * 9)) * 0.09;
+      mesh.rotation.z = Math.sin(elapsed * 16) * 0.09;
     } else {
       const p = sqPos(i);
       if (Math.abs(mesh.position.x - p.x) > 0.001 && !mesh.userData.animating) mesh.position.x += (p.x - mesh.position.x) * 0.3;
@@ -2155,6 +2490,18 @@ if (params.get('shot') === 'gameplay' || params.get('shot') === 'tematik') {
     if (dot) placeHl(dot, m.t);
     di++;
   }
+}
+if (params.get('shot') === 'capture') {
+  playing = true;
+  document.getElementById('menu').style.display = 'none';
+  document.getElementById('hud').classList.add('visible');
+  applySkin('hewan'); applyEnv('hutan');
+  playUci('e2e4'); playUci('d7d5');
+  cam.theta = cam.targetTheta = 0.5; cam.phi = cam.targetPhi = 0.95; cam.radius = cam.targetRadius = 10;
+  setTimeout(() => {
+    const m = legalMoves(state).find(x => uciOf(x) === 'e4d5');
+    if (m) executeMove(m, () => {});
+  }, 500);
 }
 if (params.get('test') === '1') {
   const results = [];
@@ -2223,8 +2570,33 @@ if (params.get('test') === '1') {
   pre.style.display = 'block';
   pre.textContent = results.join('\n');
   document.title = results.some(r => r.startsWith('FAIL')) ? 'TEST FAIL' : 'TEST PASS';
+  // Uji animasi capture anime terpicu (async)
+  try {
+    state = startState(); history = []; undoStack = []; lastMove = null; gameOver = false;
+    spawnPieces(); updateHUD();
+    playUci('e2e4'); playUci('d7d5');
+    const capMove = legalMoves(state).find(x => uciOf(x) === 'e4d5');
+    const fxBefore = fxStats.captures, popBefore = fxStats.pops;
+    executeMove(capMove, () => {});
+    let waited = 0;
+    const pollFx = () => {
+      waited += 400;
+      if ((fxStats.captures <= fxBefore || animating) && waited < 45000) { setTimeout(pollFx, 400); return; }
+      const okFx = fxStats.captures > fxBefore && fxStats.pops > popBefore;
+      const okBoard = state.b[27] === 'P' && pieceMeshes[27] && !animating;
+      results.push((okFx ? 'PASS' : 'FAIL') + ' animasi capture anime terpicu :: captures=' + fxStats.captures + ' pops=' + fxStats.pops);
+      results.push((okBoard ? 'PASS' : 'FAIL') + ' papan benar setelah capture');
+      pre.textContent = results.join('\n');
+      document.title = results.some(r => r.startsWith('FAIL')) ? 'TEST FAIL' : 'TEST PASS';
+    };
+    setTimeout(pollFx, 400);
+  } catch (err) {
+    results.push('FAIL capture anime exception :: ' + (err && err.stack || err));
+    pre.textContent = results.join('\n');
+    document.title = 'TEST FAIL';
+  }
 }
-window.__chess = { legalMoves, findBestMove, startState, parseFEN, gameStatus, applySkin, applyEnv };
+window.__chess = { legalMoves, findBestMove, startState, parseFEN, gameStatus, applySkin, applyEnv, fxStats };
 </script>
 </body>
 </html>
