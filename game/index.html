@@ -110,6 +110,32 @@
   .btn-ico { width:22px; height:22px; object-fit:contain; vertical-align:-6px; margin-right:6px;
     filter:drop-shadow(0 2px 3px rgba(0,0,0,.55)); pointer-events:none; }
   #start-btn .btn-ico { width:26px; height:26px; vertical-align:-7px; }
+  /* ---------- Online vs Teman ---------- */
+  #online-panel { display:none; text-align:left; }
+  #online-panel.visible { display:block; }
+  .online-note { font-size:13px; color:#e8d5ae; line-height:1.45; margin:4px 0 8px; }
+  .online-input { width:100%; font:inherit; font-weight:700; color:#f5e9d5; background:rgba(10,8,6,.65);
+    border:1px solid rgba(232,200,119,.5); border-radius:11px; padding:10px 12px; outline:none; }
+  .online-input:focus { border-color:#d4af37; box-shadow:0 0 0 3px rgba(212,175,55,.22); }
+  #room-code-input { text-transform:uppercase; letter-spacing:4px; text-align:center; font-size:19px; }
+  #online-status { margin-top:9px; padding:9px 11px; border-radius:11px; background:rgba(10,8,6,.55);
+    border:1px solid rgba(232,200,119,.32); color:#ffe9a8; font-size:13.5px; line-height:1.45; }
+  #invite-box { display:none; margin-top:10px; text-align:center; }
+  #invite-box.visible { display:block; }
+  #invite-code { font-size:40px; font-weight:900; letter-spacing:8px; color:#ffe94d;
+    text-shadow:0 3px 12px rgba(0,0,0,.7); margin:2px 0 8px; }
+  #online-actions { display:none; }
+  #online-actions.visible { display:flex; flex-direction:column; gap:8px; pointer-events:auto; }
+  #online-actions button { padding:8px 12px; font-size:13.5px; text-align:left; }
+  #chat-box { position:absolute; left:10px; bottom:10px; width:min(300px,62vw); padding:10px 12px;
+    pointer-events:auto; display:none; }
+  #chat-box.visible { display:block; }
+  #chat-log { max-height:110px; overflow-y:auto; font-size:13px; line-height:1.45; margin-bottom:7px; }
+  #chat-log .who { color:#d4af37; font-weight:800; }
+  #chat-row { display:flex; gap:7px; }
+  #chat-input { flex:1; min-width:0; font:inherit; color:#f5e9d5; background:rgba(10,8,6,.65);
+    border:1px solid rgba(232,200,119,.45); border-radius:10px; padding:8px 10px; outline:none; }
+  @media (max-width:640px) { #chat-box { bottom:8px; } #chat-log { max-height:74px; } }
 </style>
 </head>
 <body>
@@ -126,7 +152,34 @@
     <div class="group-label">Mode Permainan</div>
     <div class="row">
       <button id="mode-cpu" class="selected"><img class="btn-ico" src="../assets/icons/swords.png" alt="" onerror="this.style.display='none'">Lawan Komputer</button>
-      <button id="mode-2p"><img class="btn-ico" src="../assets/icons/crown.png" alt="" onerror="this.style.display='none'">Manusia vs Manusia</button>
+      <button id="mode-2p"><img class="btn-ico" src="../assets/icons/crown.png" alt="" onerror="this.style.display='none'">2 Orang · 1 HP</button>
+    </div>
+    <div class="row" style="margin-top:9px">
+      <button id="mode-online"><img class="btn-ico" src="../assets/icons/bolt.png" alt="" onerror="this.style.display='none'">🌐 Online vs Teman (Kode Invite)</button>
+    </div>
+    <div id="online-panel">
+      <p class="online-note">Bertarung online dari HP masing-masing. Butuh internet; koneksi langsung antar pemain (peer-to-peer), tanpa akun dan tanpa biaya.</p>
+      <div class="group-label">Namamu</div>
+      <input id="player-name" class="online-input" maxlength="20" placeholder="Contoh: Raja Medan" autocomplete="off" />
+      <div class="group-label">Buat Room Baru</div>
+      <button id="btn-create-room" class="primary" style="width:100%">Buat Room &amp; Dapatkan Kode</button>
+      <div id="invite-box">
+        <div style="font-size:12px;letter-spacing:2px;color:#d4af37">KODE INVITE TEMANMU</div>
+        <div id="invite-code">------</div>
+        <div class="row">
+          <button id="btn-copy-code">Salin Kode</button>
+          <button id="btn-copy-link">Salin Link Invite</button>
+          <button id="btn-share-invite">Bagikan</button>
+        </div>
+      </div>
+      <div class="group-label">Atau Gabung Room Teman</div>
+      <div class="row">
+        <input id="room-code-input" class="online-input" maxlength="6" placeholder="KODE" autocomplete="off" style="flex:1" />
+        <button id="btn-join-room" style="flex:1">Gabung Room</button>
+      </div>
+      <button id="btn-resume-online" style="display:none;width:100%;margin-top:9px">Lanjutkan Permainan Online Terakhir</button>
+      <div id="online-status">Pilih Buat Room untuk mendapat kode, atau masukkan kode dari temanmu.</div>
+      <p class="online-note" style="margin-top:8px">Cara main: buat room → kirim kode/link ke teman → teman gabung → langsung bertarung. Warna bidakmu mengikuti pilihan Putih/Hitam di bawah saat membuat room.</p>
     </div>
 
     <div id="level-wrap" class="visible">
@@ -197,7 +250,19 @@
         <option value="1.6">⚡ Animasi: Cepat</option>
       </select>
       <button id="btn-camfx"><img class="btn-ico" src="../assets/icons/star.png" alt="" onerror="this.style.display='none'">Efek Kamera: ON</button>
+      <div id="online-actions">
+        <button id="btn-online-reconnect" style="display:none">🔄 Hubungkan Ulang</button>
+        <button id="btn-draw-offer">🤝 Tawarkan Remis</button>
+        <button id="btn-resign">🏳️ Menyerah</button>
+      </div>
       <button id="btn-menu"><img class="btn-ico" src="../assets/icons/crown.png" alt="" onerror="this.style.display='none'">Menu</button>
+    </div>
+  </div>
+  <div id="chat-box" class="panel">
+    <div id="chat-log"></div>
+    <div id="chat-row">
+      <input id="chat-input" maxlength="200" placeholder="Chat ke lawan…" autocomplete="off" />
+      <button id="btn-chat-send">Kirim</button>
     </div>
   </div>
   <div id="moves" class="panel">
@@ -221,6 +286,17 @@
     <div class="row">
       <button id="over-again" class="primary">Main Lagi</button>
       <button id="over-menu">Menu</button>
+    </div>
+  </div>
+</div>
+
+<div id="online-modal" class="modal">
+  <div class="card panel">
+    <h2 id="online-modal-title">Online</h2>
+    <p id="online-modal-text"></p>
+    <div class="row">
+      <button id="online-modal-yes" class="primary">Ya</button>
+      <button id="online-modal-no">Tidak</button>
     </div>
   </div>
 </div>
@@ -2215,7 +2291,10 @@ const GLYPH_B = { k:'♚', q:'♛', r:'♜', b:'♝', n:'♞', p:'♟' };
 const NAME_ID = { k:'Raja', q:'Menteri', r:'Benteng', b:'Gajah', n:'Kuda', p:'Pion' };
 const LETTER_ID = { k:'R', q:'M', r:'B', b:'G', n:'K', p:'' };
 let state = startState();
-let mode = 'cpu';           // 'cpu' | '2p'
+let mode = 'cpu';           // 'cpu' | '2p' | 'online'
+let online = { active:false, role:null, code:'', myWhite:true, myName:'', oppName:'',
+  connected:false, started:false, gameId:1, lastSeen:0, peer:null, conn:null,
+  mockChan:null, mockId:'', pendingMove:null, offerKind:null, resultText:'' };
 let level = 5;
 let humanWhite = true;
 let playing = false;        // permainan aktif (HUD tampil)
@@ -2303,7 +2382,10 @@ function updateHUD() {
   else { hlLastFrom.visible = hlLastTo.visible = false; }
   const modeText = mode === 'cpu'
     ? 'Lawan Komputer Level ' + level + ' (' + LEVEL_CFG[level].name + ') · Kamu ' + (humanWhite ? 'Putih' : 'Hitam')
-    : 'Manusia vs Manusia';
+    : mode === 'online'
+      ? '🌐 Online · Kode ' + online.code + ' · Kamu ' + (online.myName || 'Pemain') + ' (' + (online.myWhite ? 'Putih' : 'Hitam') + ') vs ' +
+        (online.oppName || 'menunggu teman') + (online.connected ? ' · terhubung' : ' · terputus')
+      : 'Manusia vs Manusia · satu perangkat';
   if (st === 'mate') {
     title.textContent = '♚ Skakmat! ' + (whiteTurn ? 'Hitam' : 'Putih') + ' menang';
   } else if (st === 'stalemate') title.textContent = '🤝 Remis — stalemate';
@@ -2329,18 +2411,21 @@ function updateHUD() {
   list.innerHTML = html || '<span style="color:#bfa77c">Belum ada langkah</span>';
   list.scrollTop = list.scrollHeight;
   document.getElementById('thinking').classList.toggle('visible', thinking);
-  document.getElementById('btn-undo').disabled = !undoStack.length || animating || thinking;
+  document.getElementById('btn-undo').disabled = mode === 'online' || !undoStack.length || animating || thinking;
+  document.getElementById('btn-undo').title = mode === 'online' ? 'Undo nonaktif di mode online agar adil' : '';
 }
 function isHumanTurn() {
   if (gameOver || animating) return false;
   if (mode === '2p') return true;
+  if (mode === 'online') return online.active && online.connected && online.started &&
+    (state.turn === 'w') === online.myWhite;
   return (state.turn === 'w') === humanWhite;
 }
 function pushUndo() {
   undoStack.push({ state:cloneState(state), history:history.slice(), lastMove });
 }
 function doUndo() {
-  if (!undoStack.length || animating) return;
+  if (mode === 'online' || !undoStack.length || animating) return;
   requestSeq++; thinking = false;
   let snap = undoStack.pop();
   if (mode === 'cpu' && undoStack.length && ((snap.state.turn === 'w') !== humanWhite)) {
@@ -2599,6 +2684,7 @@ function executeMove(m, after) {
       sndWin();
       showGameOver(st);
     }
+    if (mode === 'online') saveOnlineState();
     if (after) after();
   });
   updateHUD();
@@ -2613,6 +2699,10 @@ function showGameOver(st) {
       text.textContent = winnerWhite === humanWhite
         ? 'Luar biasa, kamu mengalahkan komputer level ' + level + '! 🏆'
         : 'Komputer level ' + level + ' menang kali ini. Coba lagi, kamu pasti bisa!';
+    } else if (mode === 'online') {
+      const iWon = winnerWhite === online.myWhite;
+      text.textContent = online.resultText || ((iWon ? 'Kamu menang' : (online.oppName || 'Lawan') + ' menang') +
+        ' dalam ' + Math.ceil(history.length / 2) + ' langkah. Tekan Main Lagi untuk meminta tanding ulang.');
     } else text.textContent = (winnerWhite ? 'Putih' : 'Hitam') + ' menang dalam ' + Math.ceil(history.length / 2) + ' langkah. Permainan yang bagus!';
   } else if (st === 'stalemate') {
     title.textContent = '🤝 Remis';
@@ -2706,7 +2796,7 @@ function handleTap(cx, cy) {
     const targets = selectedMoves.filter(m => m.t === sq);
     if (targets.length) {
       if (targets[0].promo) choosePromotion(targets);
-      else executeMove(targets[0], () => computerMove());
+      else localMove(targets[0]);
       return;
     }
   }
@@ -2747,11 +2837,459 @@ function choosePromotion(targets) {
     btn.onclick = () => {
       modal.classList.remove('visible');
       const m = targets.find(x => x.promo === t);
-      executeMove(m, () => computerMove());
+      localMove(m);
     };
     row.appendChild(btn);
   }
   modal.classList.add('visible');
+}
+
+/* ============================================================
+   ONLINE vs TEMAN — WebRTC peer-to-peer (PeerJS, broker publik)
+   Tanpa server sendiri/biaya. Kode invite 6 karakter =
+   peer id "rinora-chess-<kode>". Semua pesan masuk divalidasi:
+   tipe dikenal, giliran pengirim, nomor urut, langkah legal.
+   Transport mock (?mock=1) memakai BroadcastChannel untuk uji
+   dua halaman lokal tanpa broker.
+   ============================================================ */
+const ONLINE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+const ONLINE_STORE = 'rinoraChessOnlineV1';
+let peerJsPromise = null, heartbeatTimer = null, reconnectTimer = null;
+function onlineEl(id) { return document.getElementById(id); }
+function cleanName(v) {
+  return String(v || '').replace(/[<>&"']/g, '').trim().slice(0, 20) || 'Pemain';
+}
+function cleanCode(v) {
+  return String(v || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
+}
+function makeRoomCode() {
+  const buf = new Uint8Array(6);
+  (window.crypto || {}).getRandomValues ? crypto.getRandomValues(buf)
+    : buf.forEach((_, i) => buf[i] = Math.floor(Math.random() * 256));
+  return Array.from(buf, b => ONLINE_ALPHABET[b % ONLINE_ALPHABET.length]).join('');
+}
+function inviteLink(code) {
+  const base = location.href.split('?')[0].split('#')[0];
+  return base + '?room=' + encodeURIComponent(code);
+}
+function setOnlineStatus(text) {
+  const el = onlineEl('online-status');
+  if (el) el.textContent = text;
+  if (playing && mode === 'online') updateHUD();
+}
+function saveOnlineState() {
+  if (!online.active || !online.code) return;
+  try {
+    localStorage.setItem(ONLINE_STORE, JSON.stringify({
+      code:online.code, role:online.role, myWhite:online.myWhite,
+      myName:online.myName, oppName:online.oppName, gameId:online.gameId,
+      history:history.map(h => h.uci), ts:Date.now()
+    }));
+  } catch (e) {}
+  refreshResumeButton();
+}
+function loadOnlineSaved() {
+  try { return JSON.parse(localStorage.getItem(ONLINE_STORE) || 'null'); }
+  catch (e) { return null; }
+}
+function refreshResumeButton() {
+  const btn = onlineEl('btn-resume-online'), saved = loadOnlineSaved();
+  if (!btn) return;
+  if (saved && saved.code && Date.now() - (saved.ts || 0) < 7 * 864e5) {
+    btn.style.display = 'block';
+    btn.textContent = 'Lanjutkan Permainan Online Terakhir (Kode ' + saved.code + ')';
+  } else btn.style.display = 'none';
+}
+function loadPeerJs() {
+  if (window.Peer) return Promise.resolve();
+  if (peerJsPromise) return peerJsPromise;
+  peerJsPromise = new Promise((resolve, reject) => {
+    const sc = document.createElement('script');
+    sc.src = 'https://unpkg.com/peerjs@1.5.5/dist/peerjs.min.js';
+    sc.onload = () => window.Peer ? resolve() : reject(new Error('PeerJS tidak termuat'));
+    sc.onerror = () => reject(new Error('Gagal memuat PeerJS — periksa internet'));
+    document.head.appendChild(sc);
+  });
+  return peerJsPromise;
+}
+function isMockOnline() {
+  return new URLSearchParams(location.search).get('mock') === '1';
+}
+function onlineSend(msg) {
+  if (!online.active) return false;
+  try {
+    if (online.mockChan) {
+      online.mockChan.postMessage(Object.assign({ from:online.mockId }, msg));
+      return true;
+    }
+    if (online.conn && online.conn.open) { online.conn.send(msg); return true; }
+  } catch (e) {}
+  return false;
+}
+function addChat(who, text) {
+  const log = onlineEl('chat-log');
+  if (!log) return;
+  const div = document.createElement('div');
+  const span = document.createElement('span');
+  span.className = 'who'; span.textContent = who + ': ';
+  div.appendChild(span);
+  div.appendChild(document.createTextNode(String(text).slice(0, 200)));
+  log.appendChild(div);
+  while (log.children.length > 40) log.removeChild(log.firstChild);
+  log.scrollTop = log.scrollHeight;
+}
+function showOnlineConfirm(title, text, onYes) {
+  onlineEl('online-modal-title').textContent = title;
+  onlineEl('online-modal-text').textContent = text;
+  onlineEl('online-modal').classList.add('visible');
+  onlineEl('online-modal-yes').onclick = () => {
+    onlineEl('online-modal').classList.remove('visible'); onYes(true);
+  };
+  onlineEl('online-modal-no').onclick = () => {
+    onlineEl('online-modal').classList.remove('visible'); onYes(false);
+  };
+}
+function replayHistory(ucis) {
+  // Terapkan riwayat UCI dari awal, validasi tiap langkah. true bila semua legal.
+  const keepMode = mode;
+  state = startState(); history = []; undoStack = []; lastMove = null;
+  gameOver = false; online.resultText = '';
+  for (const uci of ucis || []) {
+    const m = legalMoves(state).find(x => uciOf(x) === uci);
+    if (!m) { state = startState(); history = []; lastMove = null; return false; }
+    pushUndo();
+    const notation = notationFor(state, m);
+    const captured = m.ep ? state.b[m.t + (state.turn === 'w' ? 8 : -8)] : state.b[m.t];
+    makeMove(state, m);
+    history.push({ uci, notation, captured });
+    lastMove = m;
+  }
+  mode = keepMode;
+  spawnPieces();
+  const st = gameStatus(state);
+  gameOver = st === 'mate' || st === 'stalemate' || st === 'draw';
+  updateHUD();
+  return true;
+}
+function startOnlineGame(restoredUcis) {
+  mode = 'online'; humanWhite = online.myWhite;
+  playing = true; online.started = true;
+  requestSeq++; thinking = false; animating = false; selected = -1; clearHints();
+  onlineEl('menu').style.display = 'none';
+  onlineEl('hud').classList.add('visible');
+  onlineEl('online-actions').classList.add('visible');
+  onlineEl('chat-box').classList.add('visible');
+  onlineEl('btn-online-reconnect').style.display = online.connected ? 'none' : 'block';
+  replayHistory(restoredUcis || history.map(h => h.uci));
+  cam.targetTheta = online.myWhite ? 0 : Math.PI;
+  cam.theta = cam.targetTheta;
+  cam.targetPhi = 1.22; cam.targetRadius = isMobile ? 15 : 12.8;
+  updateHUD(); saveOnlineState(); sndSelect();
+}
+function localMove(m) {
+  if (mode === 'online') {
+    if (!isHumanTurn()) return;
+    const seq = history.length;
+    if (!onlineSend({ type:'move', seq, uci:uciOf(m), gameId:online.gameId })) {
+      setOnlineStatus('Koneksi terputus — langkah tidak terkirim. Hubungkan ulang dulu.');
+      return;
+    }
+    executeMove(m, () => saveOnlineState());
+  } else {
+    executeMove(m, () => computerMove());
+  }
+}
+function applyRemoteMove(msg) {
+  if (msg.gameId !== online.gameId) return;
+  if (!Number.isInteger(msg.seq) || typeof msg.uci !== 'string') return;
+  if (msg.seq < history.length) return;                 // duplikat lama
+  if (msg.seq > history.length) {                       // ketinggalan: minta sinkron
+    onlineSend({ type:'sync-request', gameId:online.gameId });
+    return;
+  }
+  const senderWhite = !online.myWhite;
+  if ((state.turn === 'w') !== senderWhite) return;     // bukan giliran pengirim
+  const m = legalMoves(state).find(x => uciOf(x) === msg.uci);
+  if (!m) return;                                       // langkah ilegal ditolak
+  if (animating) { online.pendingMove = msg; return; }
+  executeMove(m, () => {
+    saveOnlineState();
+    if (online.pendingMove) { const p = online.pendingMove; online.pendingMove = null; applyRemoteMove(p); }
+  });
+}
+function endOnlineGame(text) {
+  gameOver = true; online.resultText = text;
+  onlineEl('over-title').textContent = 'Permainan Selesai';
+  onlineEl('over-text').textContent = text;
+  updateHUD(); sndWin();
+  setTimeout(() => onlineEl('over-modal').classList.add('visible'), 500);
+}
+function resetOnlineMatch(swapColors) {
+  if (swapColors) online.myWhite = !online.myWhite;
+  humanWhite = online.myWhite;
+  online.resultText = ''; online.offerKind = null;
+  onlineEl('over-modal').classList.remove('visible');
+  replayHistory([]);
+  cam.targetTheta = online.myWhite ? 0 : Math.PI;
+  saveOnlineState(); updateHUD();
+}
+function handleOnlineMessage(msg, fromPeerId) {
+  if (!msg || typeof msg !== 'object' || typeof msg.type !== 'string') return;
+  online.lastSeen = Date.now();
+  switch (msg.type) {
+    case 'ping': onlineSend({ type:'pong' }); return;
+    case 'pong': return;
+    case 'full':
+      setOnlineStatus('Room ' + online.code + ' sudah penuh (2 pemain). Minta kode baru ke temanmu.');
+      teardownOnline(false); return;
+    case 'hello': { // host menerima tamu
+      if (online.role !== 'host') return;
+      if (online.connected && online.connPeerId && fromPeerId && online.connPeerId !== fromPeerId) {
+        // pemain ketiga: tolak
+        if (online.pendingConn) { try { online.pendingConn.send({ type:'full' }); online.pendingConn.close(); } catch (e) {} }
+        return;
+      }
+      online.oppName = cleanName(msg.name);
+      online.connected = true;
+      const guestHistory = Array.isArray(msg.history) ? msg.history.filter(u => typeof u === 'string').slice(0, 400) : [];
+      // Riwayat terpanjang yang valid menang; host jadi penentu bila konflik.
+      let ucis = history.map(h => h.uci);
+      if (guestHistory.length > ucis.length) {
+        const probe = startState(); let ok = true;
+        for (const u of guestHistory) {
+          const m = legalMoves(probe).find(x => uciOf(x) === u);
+          if (!m) { ok = false; break; } makeMove(probe, m);
+        }
+        if (ok) ucis = guestHistory;
+      }
+      onlineSend({ type:'welcome', name:online.myName, hostWhite:online.myWhite,
+        history:ucis, gameId:online.gameId });
+      setOnlineStatus('Terhubung dengan ' + online.oppName + '. Selamat bertarung!');
+      addChat('Sistem', online.oppName + ' bergabung. Selamat bertarung!');
+      startOnlineGame(ucis);
+      return;
+    }
+    case 'welcome': { // tamu diterima host
+      if (online.role !== 'guest') return;
+      online.oppName = cleanName(msg.name);
+      online.myWhite = !msg.hostWhite;
+      online.gameId = Number.isInteger(msg.gameId) ? msg.gameId : 1;
+      online.connected = true;
+      const ucis = Array.isArray(msg.history) ? msg.history.filter(u => typeof u === 'string').slice(0, 400) : [];
+      setOnlineStatus('Terhubung dengan ' + online.oppName + '. Selamat bertarung!');
+      addChat('Sistem', 'Terhubung dengan ' + online.oppName + '. Selamat bertarung!');
+      startOnlineGame(ucis);
+      return;
+    }
+    case 'move': applyRemoteMove(msg); return;
+    case 'sync-request':
+      onlineSend({ type:'sync', history:history.map(h => h.uci), gameId:online.gameId });
+      return;
+    case 'sync': {
+      const ucis = Array.isArray(msg.history) ? msg.history.filter(u => typeof u === 'string').slice(0, 400) : null;
+      if (ucis && ucis.length >= history.length) { replayHistory(ucis); saveOnlineState(); }
+      return;
+    }
+    case 'chat':
+      if (typeof msg.text === 'string' && msg.text.trim())
+        addChat(online.oppName || 'Lawan', msg.text.slice(0, 200));
+      return;
+    case 'resign':
+      endOnlineGame((online.oppName || 'Lawan') + ' menyerah. Kamu menang! 🏆');
+      return;
+    case 'draw-offer':
+      showOnlineConfirm('Tawaran Remis', (online.oppName || 'Lawan') + ' menawarkan remis. Terima?', (yes) => {
+        onlineSend({ type: yes ? 'draw-accept' : 'draw-decline' });
+        if (yes) endOnlineGame('Remis disepakati. Permainan yang bagus, kalian berdua hebat! 🤝');
+        else addChat('Sistem', 'Kamu menolak tawaran remis.');
+      });
+      return;
+    case 'draw-accept': endOnlineGame('Remis disepakati. Permainan yang bagus, kalian berdua hebat! 🤝'); return;
+    case 'draw-decline': addChat('Sistem', (online.oppName || 'Lawan') + ' menolak tawaran remis. Lanjut bertarung!'); return;
+    case 'rematch-offer':
+      showOnlineConfirm('Tanding Ulang', (online.oppName || 'Lawan') + ' mengajak tanding ulang (warna bertukar). Terima?', (yes) => {
+        if (!yes) { onlineSend({ type:'rematch-decline' }); return; }
+        if (online.role === 'host') {
+          online.gameId++;
+          onlineSend({ type:'rematch-start', gameId:online.gameId });
+          resetOnlineMatch(true);
+        } else onlineSend({ type:'rematch-accept' });
+      });
+      return;
+    case 'rematch-accept':
+      if (online.role === 'host') {
+        online.gameId++;
+        onlineSend({ type:'rematch-start', gameId:online.gameId });
+        resetOnlineMatch(true);
+      }
+      return;
+    case 'rematch-start':
+      online.gameId = Number.isInteger(msg.gameId) ? msg.gameId : online.gameId + 1;
+      resetOnlineMatch(true);
+      addChat('Sistem', 'Tanding ulang dimulai, warna bertukar. Semangat!');
+      return;
+    case 'rematch-decline': addChat('Sistem', (online.oppName || 'Lawan') + ' menolak tanding ulang.'); return;
+    case 'bye': onOnlineDisconnected('Temanmu keluar dari permainan.'); return;
+  }
+}
+function onOnlineDisconnected(reason) {
+  if (!online.active) return;
+  const wasConnected = online.connected;
+  online.connected = false;
+  const btn = onlineEl('btn-online-reconnect');
+  if (btn) btn.style.display = 'block';
+  setOnlineStatus(reason || 'Koneksi terputus. Tekan Hubungkan Ulang — permainanmu tersimpan.');
+  if (wasConnected && playing) addChat('Sistem', 'Koneksi terputus. Permainan tersimpan, hubungkan ulang untuk lanjut.');
+  updateHUD();
+}
+function startHeartbeat() {
+  clearInterval(heartbeatTimer);
+  online.lastSeen = Date.now();
+  heartbeatTimer = setInterval(() => {
+    if (!online.active) return;
+    onlineSend({ type:'ping' });
+    if (online.connected && Date.now() - online.lastSeen > 16000)
+      onOnlineDisconnected('Koneksi ke teman terputus (tidak ada kabar). Tekan Hubungkan Ulang.');
+  }, 5000);
+}
+function teardownOnline(clearSaved) {
+  clearInterval(heartbeatTimer); clearTimeout(reconnectTimer);
+  try { if (online.conn) online.conn.close(); } catch (e) {}
+  try { if (online.peer) online.peer.destroy(); } catch (e) {}
+  try { if (online.mockChan) online.mockChan.close(); } catch (e) {}
+  online = { active:false, role:null, code:'', myWhite:true, myName:online.myName, oppName:'',
+    connected:false, started:false, gameId:1, lastSeen:0, peer:null, conn:null,
+    mockChan:null, mockId:'', pendingMove:null, offerKind:null, resultText:'' };
+  if (clearSaved) { try { localStorage.removeItem(ONLINE_STORE); } catch (e) {} }
+  onlineEl('online-actions').classList.remove('visible');
+  onlineEl('chat-box').classList.remove('visible');
+  refreshResumeButton();
+}
+function wirePeerConn(conn, isHostSide) {
+  online.pendingConn = conn;
+  conn.on('open', () => {
+    if (online.conn && online.conn !== conn && online.connected) {
+      try { conn.send({ type:'full' }); conn.close(); } catch (e) {}
+      return; // room penuh: pemain ketiga ditolak
+    }
+    online.conn = conn; online.connPeerId = conn.peer;
+    online.lastSeen = Date.now();
+    if (!isHostSide) {
+      onlineSend({ type:'hello', name:online.myName,
+        history:(loadOnlineSaved() && loadOnlineSaved().code === online.code)
+          ? (loadOnlineSaved().history || []) : history.map(h => h.uci) });
+      setOnlineStatus('Kode ditemukan, menyapa host…');
+    }
+  });
+  conn.on('data', (data) => handleOnlineMessage(data, conn.peer));
+  conn.on('close', () => { if (online.conn === conn) { online.conn = null; onOnlineDisconnected(); } });
+  conn.on('error', () => { if (online.conn === conn) onOnlineDisconnected(); });
+}
+function wireMock(code) {
+  online.mockId = online.role + '-' + Math.random().toString(36).slice(2, 8);
+  online.mockChan = new BroadcastChannel('rinora-chess-mock-' + code);
+  online.mockChan.onmessage = (e) => {
+    const msg = e.data;
+    if (!msg || msg.from === online.mockId) return;
+    if (online.role === 'host' && msg.type === 'hello') {
+      if (online.connected && online.mockGuestId && online.mockGuestId !== msg.from) {
+        online.mockChan.postMessage({ from:online.mockId, to:msg.from, type:'full' });
+        return;
+      }
+      online.mockGuestId = msg.from;
+    }
+    if (msg.to && msg.to !== online.mockId) return;
+    handleOnlineMessage(msg, msg.from);
+  };
+}
+async function createRoom(resume) {
+  const saved = resume ? loadOnlineSaved() : null;
+  online.myName = cleanName(onlineEl('player-name').value || (saved && saved.myName));
+  onlineEl('player-name').value = online.myName;
+  teardownOnline(false);
+  online.active = true; online.role = 'host';
+  online.myWhite = saved ? saved.myWhite : humanWhite;
+  online.code = saved ? saved.code : makeRoomCode();
+  online.gameId = saved ? (saved.gameId || 1) : 1;
+  if (saved && saved.history) replayHistory(saved.history);
+  onlineEl('invite-code').textContent = online.code;
+  onlineEl('invite-box').classList.add('visible');
+  onlineEl('room-code-input').value = online.code;
+  setOnlineStatus('Membuat room ' + online.code + '…');
+  startHeartbeat(); saveOnlineState();
+  if (isMockOnline()) {
+    wireMock(online.code);
+    setOnlineStatus('Room siap (mode uji lokal). Bagikan kode ' + online.code + ' ke temanmu, menunggu ia gabung…');
+    return;
+  }
+  try {
+    await loadPeerJs();
+    const peer = new Peer('rinora-chess-' + online.code.toLowerCase());
+    online.peer = peer;
+    peer.on('open', () => setOnlineStatus(
+      'Room siap! Bagikan kode ' + online.code + ' atau link invite ke temanmu. Menunggu teman gabung…'));
+    peer.on('connection', (conn) => wirePeerConn(conn, true));
+    peer.on('disconnected', () => { try { peer.reconnect(); } catch (e) {} });
+    peer.on('error', (err) => {
+      if (err && err.type === 'unavailable-id' && !saved) {
+        setOnlineStatus('Kode bentrok, membuat kode baru…');
+        createRoom(false);
+      } else setOnlineStatus('Gagal membuat room: ' + ((err && err.type) || 'koneksi bermasalah') + '. Coba lagi.');
+    });
+  } catch (e) { setOnlineStatus(e.message); }
+}
+async function joinRoom(code, resume) {
+  code = cleanCode(code);
+  if (code.length !== 6) { setOnlineStatus('Kode harus 6 karakter. Periksa lagi kode dari temanmu.'); return; }
+  const saved = resume ? loadOnlineSaved() : null;
+  online.myName = cleanName(onlineEl('player-name').value || (saved && saved.myName));
+  onlineEl('player-name').value = online.myName;
+  teardownOnline(false);
+  online.active = true; online.role = 'guest'; online.code = code;
+  online.myWhite = saved ? saved.myWhite : false;
+  online.gameId = saved ? (saved.gameId || 1) : 1;
+  if (saved && saved.history) replayHistory(saved.history);
+  onlineEl('room-code-input').value = code;
+  setOnlineStatus('Mencari room ' + code + '…');
+  startHeartbeat(); saveOnlineState();
+  if (isMockOnline()) {
+    wireMock(code);
+    setTimeout(() => onlineSend({ type:'hello', name:online.myName,
+      history: saved ? (saved.history || []) : [] }), 60);
+    setOnlineStatus('Menyapa host room ' + code + ' (mode uji lokal)…');
+    return;
+  }
+  try {
+    await loadPeerJs();
+    const peer = new Peer();
+    online.peer = peer;
+    peer.on('open', () => {
+      const conn = peer.connect('rinora-chess-' + code.toLowerCase(), { reliable:true });
+      wirePeerConn(conn, false);
+      setTimeout(() => {
+        if (online.active && !online.connected)
+          setOnlineStatus('Room ' + code + ' tidak ditemukan. Pastikan kode benar dan temanmu sudah membuat room, lalu coba lagi.');
+      }, 9000);
+    });
+    peer.on('error', (err) => {
+      if (err && err.type === 'peer-unavailable')
+        setOnlineStatus('Kode ' + code + ' tidak ditemukan / salah. Minta kode yang benar ke temanmu.');
+      else setOnlineStatus('Koneksi bermasalah: ' + ((err && err.type) || 'tidak diketahui') + '. Coba lagi.');
+    });
+  } catch (e) { setOnlineStatus(e.message); }
+}
+function reconnectOnline() {
+  if (!online.code) return;
+  const saved = loadOnlineSaved();
+  setOnlineStatus('Menghubungkan ulang ke room ' + online.code + '…');
+  if (online.role === 'host') createRoom(true);
+  else joinRoom(online.code, true);
+}
+function requestRematch() {
+  if (!online.connected) { addChat('Sistem', 'Belum terhubung — hubungkan ulang dulu untuk tanding ulang.'); return; }
+  onlineSend({ type:'rematch-offer' });
+  addChat('Sistem', 'Ajakan tanding ulang terkirim, menunggu jawaban lawan…');
+  onlineEl('over-modal').classList.remove('visible');
 }
 
 /* ---------- UI wiring ---------- */
@@ -2762,8 +3300,69 @@ function refreshLevelLabel() {
   $('level-desc').textContent = cfg.desc;
 }
 $('level-slider').addEventListener('input', (e) => { level = +e.target.value; refreshLevelLabel(); });
-$('mode-cpu').onclick = () => { mode = 'cpu'; $('mode-cpu').classList.add('selected'); $('mode-2p').classList.remove('selected'); $('level-wrap').classList.add('visible'); };
-$('mode-2p').onclick = () => { mode = '2p'; $('mode-2p').classList.add('selected'); $('mode-cpu').classList.remove('selected'); $('level-wrap').classList.remove('visible'); };
+function setMode(m) {
+  mode = m;
+  $('mode-cpu').classList.toggle('selected', m === 'cpu');
+  $('mode-2p').classList.toggle('selected', m === '2p');
+  $('mode-online').classList.toggle('selected', m === 'online');
+  $('level-wrap').classList.toggle('visible', m === 'cpu');
+  $('online-panel').classList.toggle('visible', m === 'online');
+  $('start-btn').style.display = m === 'online' ? 'none' : 'block';
+  if (m === 'online') refreshResumeButton();
+}
+$('mode-cpu').onclick = () => setMode('cpu');
+$('mode-2p').onclick = () => setMode('2p');
+$('mode-online').onclick = () => setMode('online');
+$('btn-create-room').onclick = () => createRoom(false);
+$('btn-join-room').onclick = () => joinRoom($('room-code-input').value, false);
+$('room-code-input').addEventListener('keydown', (e) => { if (e.key === 'Enter') joinRoom($('room-code-input').value, false); });
+$('btn-resume-online').onclick = () => {
+  const saved = loadOnlineSaved();
+  if (!saved) return;
+  $('player-name').value = saved.myName || '';
+  if (saved.role === 'host') createRoom(true); else joinRoom(saved.code, true);
+};
+async function copyText(text, okMsg) {
+  try { await navigator.clipboard.writeText(text); setOnlineStatus(okMsg); }
+  catch (e) {
+    const ta = document.createElement('textarea');
+    ta.value = text; document.body.appendChild(ta); ta.select();
+    try { document.execCommand('copy'); setOnlineStatus(okMsg); }
+    catch (e2) { setOnlineStatus('Salin manual: ' + text); }
+    ta.remove();
+  }
+}
+$('btn-copy-code').onclick = () => copyText(online.code, 'Kode ' + online.code + ' tersalin. Kirim ke temanmu!');
+$('btn-copy-link').onclick = () => copyText(inviteLink(online.code), 'Link invite tersalin. Kirim ke temanmu — ia tinggal membuka link lalu Gabung Room.');
+$('btn-share-invite').onclick = async () => {
+  const data = { title:'Catur 3D Kerajaan', text:'Ayo bertarung catur online! Kode room: ' + online.code, url:inviteLink(online.code) };
+  if (navigator.share) { try { await navigator.share(data); } catch (e) {} }
+  else copyText(data.text + ' ' + data.url, 'Teks invite tersalin. Kirim ke temanmu!');
+};
+$('btn-online-reconnect').onclick = reconnectOnline;
+$('btn-resign').onclick = () => {
+  if (mode !== 'online' || gameOver) return;
+  showOnlineConfirm('Menyerah?', 'Kamu yakin menyerah? Lawan dinyatakan menang.', (yes) => {
+    if (!yes) return;
+    onlineSend({ type:'resign' });
+    endOnlineGame('Kamu menyerah. ' + (online.oppName || 'Lawan') + ' menang. Tetap semangat, balas di tanding ulang!');
+  });
+};
+$('btn-draw-offer').onclick = () => {
+  if (mode !== 'online' || gameOver) return;
+  if (!online.connected) { addChat('Sistem', 'Belum terhubung ke lawan.'); return; }
+  onlineSend({ type:'draw-offer' });
+  addChat('Sistem', 'Tawaran remis terkirim, menunggu jawaban lawan…');
+};
+function sendChat() {
+  const inp = $('chat-input'), text = inp.value.trim().slice(0, 200);
+  if (!text) return;
+  inp.value = '';
+  addChat(online.myName || 'Kamu', text);
+  onlineSend({ type:'chat', text });
+}
+$('btn-chat-send').onclick = sendChat;
+$('chat-input').addEventListener('keydown', (e) => { if (e.key === 'Enter') sendChat(); });
 $('color-w').onclick = () => { humanWhite = true; $('color-w').classList.add('selected'); $('color-b').classList.remove('selected'); };
 $('color-b').onclick = () => { humanWhite = false; $('color-b').classList.add('selected'); $('color-w').classList.remove('selected'); };
 document.querySelectorAll('#skin-row button').forEach(b => b.onclick = () => applySkin(b.dataset.skin));
@@ -2783,6 +3382,7 @@ function newGame() {
   if (mode === 'cpu' && !humanWhite) setTimeout(computerMove, 600);
 }
 $('start-btn').onclick = () => {
+  if (mode === 'online') return;
   playing = true;
   $('menu').style.display = 'none';
   $('hud').classList.add('visible');
@@ -2791,7 +3391,7 @@ $('start-btn').onclick = () => {
 };
 $('btn-undo').onclick = doUndo;
 $('btn-flip').onclick = () => { cam.targetTheta += Math.PI; sndSelect(); };
-$('btn-restart').onclick = () => { $('over-modal').classList.remove('visible'); newGame(); };
+$('btn-restart').onclick = () => { if (mode === 'online') requestRematch(); else { $('over-modal').classList.remove('visible'); newGame(); } };
 $('btn-sound').onclick = () => {
   soundOn = !soundOn;
   $('btn-sound').innerHTML = '<img class="btn-ico" src="../assets/icons/' + (soundOn ? 'sound' : 'mute') + '.png" alt="">' + (soundOn ? 'Suara' : 'Senyap');
@@ -2804,12 +3404,14 @@ $('btn-camfx').onclick = () => {
   sndSelect();
 };
 $('btn-menu').onclick = () => {
+  if (mode === 'online' && online.active) { onlineSend({ type:'bye' }); saveOnlineState(); teardownOnline(false); }
   playing = false;
   $('menu').style.display = 'flex';
   $('hud').classList.remove('visible');
 };
-$('over-again').onclick = () => { $('over-modal').classList.remove('visible'); newGame(); };
+$('over-again').onclick = () => { if (mode === 'online') requestRematch(); else { $('over-modal').classList.remove('visible'); newGame(); } };
 $('over-menu').onclick = () => {
+  if (mode === 'online' && online.active) { onlineSend({ type:'bye' }); saveOnlineState(); teardownOnline(false); }
   $('over-modal').classList.remove('visible');
   playing = false;
   $('menu').style.display = 'flex';
@@ -3056,7 +3658,39 @@ if (params.get('test') === '1') {
     document.title = 'TEST FAIL';
   }
 }
-window.__chess = { legalMoves, findBestMove, startState, parseFEN, gameStatus, applySkin, applyEnv, fxStats, renderer, scene };
+/* ---------- Online: link invite ?room=KODE + mode screenshot ---------- */
+(function initOnlineFromUrl() {
+  const saved = loadOnlineSaved();
+  if (saved && saved.myName) document.getElementById('player-name').value = saved.myName;
+  refreshResumeButton();
+  const room = cleanCode(params.get('room'));
+  if (room.length === 6) {
+    setMode('online');
+    document.getElementById('room-code-input').value = room;
+    setOnlineStatus('Kamu diundang ke room ' + room + '! Isi namamu lalu tekan Gabung Room untuk bertarung.');
+  }
+  if (params.get('shot') === 'online-menu') {
+    setMode('online');
+    document.getElementById('player-name').value = 'Raja Medan';
+  }
+  if (params.get('shot') === 'online-room') {
+    setMode('online');
+    document.getElementById('player-name').value = 'Raja Medan';
+    online.code = 'RAJA42';
+    document.getElementById('invite-code').textContent = 'RAJA42';
+    document.getElementById('invite-box').classList.add('visible');
+    document.getElementById('room-code-input').value = 'RAJA42';
+    setOnlineStatus('Room siap! Bagikan kode RAJA42 atau link invite ke temanmu. Menunggu teman gabung…');
+  }
+})();
+window.__chess = { legalMoves, findBestMove, startState, parseFEN, gameStatus, applySkin, applyEnv, fxStats, renderer, scene,
+  onlineState:() => ({ mode, code:online.code, role:online.role, connected:online.connected,
+    started:online.started, myWhite:online.myWhite, history:history.map(h => h.uci),
+    turn:state.turn, gameOver, animating, oppName:online.oppName }),
+  createRoom, joinRoom, localMoveUci:(uci) => {
+    const m = legalMoves(state).find(x => uciOf(x) === uci);
+    if (m) localMove(m); return !!m;
+  } };
 </script>
 </body>
 </html>
