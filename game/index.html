@@ -107,6 +107,9 @@
   #menu h1 { font-family:Georgia,'Times New Roman',serif; letter-spacing:2.5px; }
   #status-title { font-family:Georgia,serif; letter-spacing:.6px; }
   select { backdrop-filter:blur(10px); }
+  .btn-ico { width:22px; height:22px; object-fit:contain; vertical-align:-6px; margin-right:6px;
+    filter:drop-shadow(0 2px 3px rgba(0,0,0,.55)); pointer-events:none; }
+  #start-btn .btn-ico { width:26px; height:26px; vertical-align:-7px; }
 </style>
 </head>
 <body>
@@ -122,8 +125,8 @@
 
     <div class="group-label">Mode Permainan</div>
     <div class="row">
-      <button id="mode-cpu" class="selected">🤖 Lawan Komputer</button>
-      <button id="mode-2p">👥 Manusia vs Manusia</button>
+      <button id="mode-cpu" class="selected"><img class="btn-ico" src="../assets/icons/swords.png" alt="" onerror="this.style.display='none'">Lawan Komputer</button>
+      <button id="mode-2p"><img class="btn-ico" src="../assets/icons/crown.png" alt="" onerror="this.style.display='none'">Manusia vs Manusia</button>
     </div>
 
     <div id="level-wrap" class="visible">
@@ -143,9 +146,9 @@
     <div class="group-label">Skin Bidak</div>
     <div class="row" id="skin-row">
       <button data-skin="normal" class="selected">♞ Normal</button>
-      <button data-skin="prajurit">⚔️ Prajurit</button>
-      <button data-skin="hewan">🦁 Hewan</button>
-      <button data-skin="robot">🤖 Robot Neon</button>
+      <button data-skin="prajurit"><img class="btn-ico" src="../assets/icons/swords.png" alt="" onerror="this.style.display='none'">Prajurit</button>
+      <button data-skin="hewan"><img class="btn-ico" src="../assets/icons/heart.png" alt="" onerror="this.style.display='none'">Hewan</button>
+      <button data-skin="robot"><img class="btn-ico" src="../assets/icons/bolt.png" alt="" onerror="this.style.display='none'">Robot Neon</button>
     </div>
 
     <div class="group-label">Papan &amp; Lingkungan</div>
@@ -157,7 +160,7 @@
       <button data-env="langit">☁️ Istana Langit</button>
     </div>
 
-    <button id="start-btn" class="primary">▶ Mulai Bermain</button>
+    <button id="start-btn" class="primary"><img class="btn-ico" src="../assets/icons/play.png" alt="" onerror="this.style.display='none'">Mulai Bermain</button>
     <p class="hint">Klik/ketuk bidak untuk melihat langkah legalnya. Seret untuk memutar kamera, cubit/scroll untuk zoom.</p>
   </div>
 </div>
@@ -171,10 +174,10 @@
       <div id="thinking">🤖 Komputer berpikir<span class="dots"></span></div>
     </div>
     <div id="controls">
-      <button id="btn-undo">↩ Undo</button>
-      <button id="btn-flip">🔄 Balik Papan</button>
-      <button id="btn-restart">♟ Ulang</button>
-      <button id="btn-sound">🔊 Suara</button>
+      <button id="btn-undo"><img class="btn-ico" src="../assets/icons/undo.png" alt="" onerror="this.style.display='none'">Undo</button>
+      <button id="btn-flip"><img class="btn-ico" src="../assets/icons/flip.png" alt="" onerror="this.style.display='none'">Balik Papan</button>
+      <button id="btn-restart"><img class="btn-ico" src="../assets/icons/restart.png" alt="" onerror="this.style.display='none'">Ulang</button>
+      <button id="btn-sound"><img class="btn-ico" src="../assets/icons/sound.png" alt="" onerror="this.style.display='none'">Suara</button>
       <select id="skin-select" title="Skin bidak" style="font:inherit;font-weight:700;color:#f5e9d5;background:linear-gradient(160deg,#4a2f16,#2c1a0b);border:1px solid rgba(212,175,55,.6);border-radius:11px;padding:8px 10px">
         <option value="normal">♞ Skin: Normal</option>
         <option value="prajurit">⚔️ Skin: Prajurit</option>
@@ -193,8 +196,8 @@
         <option value="1" selected>✨ Animasi: Normal</option>
         <option value="1.6">⚡ Animasi: Cepat</option>
       </select>
-      <button id="btn-camfx">🎥 Efek Kamera: ON</button>
-      <button id="btn-menu">☰ Menu</button>
+      <button id="btn-camfx"><img class="btn-ico" src="../assets/icons/star.png" alt="" onerror="this.style.display='none'">Efek Kamera: ON</button>
+      <button id="btn-menu"><img class="btn-ico" src="../assets/icons/crown.png" alt="" onerror="this.style.display='none'">Menu</button>
     </div>
   </div>
   <div id="moves" class="panel">
@@ -685,7 +688,7 @@ const camera = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 0.1, 22
 
 // Kamera: mulai rendah & jauh (sinematik), lalu naik mendekat
 const cam = { theta:-0.85, phi:1.27, radius:16.5, targetTheta:0, targetPhi:1.22,
-  targetRadius:isMobile ? 15 : 12.8, lookY:0.35, punch:0, focus:new THREE.Vector3() };
+  targetRadius:(innerWidth / innerHeight < 0.7 ? 19.5 : isMobile ? 15 : 12.8), lookY:0.35, punch:0, focus:new THREE.Vector3() };
 function applyCamera() {
   cam.theta += (cam.targetTheta - cam.theta) * 0.045;
   cam.phi += (cam.targetPhi - cam.phi) * 0.045;
@@ -999,6 +1002,12 @@ function checkerFloorTexture() {
   }, 13);
 }
 
+const GLOW_TEX = canvasTex(64, (x, S) => {
+  const g = x.createRadialGradient(S/2, S/2, 1, S/2, S/2, S/2);
+  g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.4, 'rgba(255,255,255,0.45)');
+  g.addColorStop(1, 'rgba(255,255,255,0)');
+  x.fillStyle = g; x.fillRect(0, 0, S, S);
+});
 /* ---------- Lantai dunia (tekstur diganti per tema) ---------- */
 const floorAlpha = canvasTex(256, (x, S) => {
   const g = x.createRadialGradient(S/2, S/2, S*0.18, S/2, S/2, S*0.5);
@@ -1020,7 +1029,7 @@ scene.add(floor);
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  const dust = new THREE.Points(g, new THREE.PointsMaterial({
+  const dust = new THREE.Points(g, new THREE.PointsMaterial({ map:GLOW_TEX, alphaTest:0.01,
     color:0xffd98a, size:0.04, transparent:true, opacity:0.55, depthWrite:false }));
   dust.name = 'dust';
   scene.add(dust);
@@ -1274,7 +1283,7 @@ function burst(pos, color, count, speed) {
   }
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(posArr, 3));
-  const pts = new THREE.Points(geo, new THREE.PointsMaterial({
+  const pts = new THREE.Points(geo, new THREE.PointsMaterial({ map:GLOW_TEX, alphaTest:0.01,
     color, size:0.07, transparent:true, opacity:1, depthWrite:false }));
   scene.add(pts);
   bursts.push({ pts, vel, life:0, max:0.85 });
@@ -1846,10 +1855,71 @@ function finishSkin(g, type, white, M) {
   g.rotation.y = g.userData.baseRotY;
   return g;
 }
+/* ---------- Bidak sprite fotorealistik (gambar generate) ---------- */
+const SPRITE_SKIN = { normal:'classic', prajurit:'warrior', hewan:'animal', robot:'robot' };
+const ROLE_NAME = { k:'king', q:'queen', r:'rook', b:'bishop', n:'knight', p:'pawn' };
+const SPRITE_H = { k:1.42, q:1.34, r:1.16, b:1.22, n:1.18, p:0.94 };
+const spriteTexCache = {};
+const shadowTex = canvasTex(128, (x, S) => {
+  const g = x.createRadialGradient(S/2, S/2, 2, S/2, S/2, S/2);
+  g.addColorStop(0, 'rgba(0,0,0,0.55)'); g.addColorStop(0.55, 'rgba(0,0,0,0.32)');
+  g.addColorStop(1, 'rgba(0,0,0,0)');
+  x.fillStyle = g; x.fillRect(0, 0, S, S);
+});
+function loadSpriteTex(file, onOk, onFail) { loadAssetTex('pieces/' + file, onOk, onFail); }
+function loadAssetTex(rel, onOk, onFail) {
+  if (spriteTexCache[rel]) { onOk(spriteTexCache[rel]); return; }
+  const paths = ['../assets/' + rel, 'assets/' + rel, '/assets/' + rel];
+  const loader = new THREE.TextureLoader();
+  let idx = 0;
+  const tryNext = () => {
+    if (idx >= paths.length) { onFail(); return; }
+    loader.load(paths[idx++], tex => {
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+      spriteTexCache[rel] = tex; onOk(tex);
+    }, undefined, tryNext);
+  };
+  tryNext();
+}
+function buildSpritePiece(type, white, skin) {
+  const g = new THREE.Group();
+  const file = SPRITE_SKIN[skin] + '-' + (white ? 'white' : 'black') + '-' + ROLE_NAME[type] + '.png';
+  const H = SPRITE_H[type] || 1.1;
+  // Bayangan kontak elips lembut
+  const shadow = new THREE.Mesh(new THREE.PlaneGeometry(0.86, 0.5),
+    new THREE.MeshBasicMaterial({ map:shadowTex, transparent:true, depthWrite:false }));
+  shadow.rotation.x = -Math.PI / 2; shadow.position.y = 0.012; shadow.renderOrder = 1;
+  shadow.userData.sharedTex = true;
+  g.add(shadow);
+  const mat = new THREE.SpriteMaterial({ transparent:true, depthWrite:false, alphaTest:0.02 });
+  const spr = new THREE.Sprite(mat);
+  spr.center.set(0.5, 0); spr.position.y = 0.01; spr.renderOrder = 2;
+  spr.scale.set(H * 0.55, H, 1); spr.visible = false;
+  spr.userData.sharedTex = true; spr.name = 'pieceSprite';
+  g.add(spr);
+  loadSpriteTex(file, tex => {
+    mat.map = tex; mat.needsUpdate = true;
+    const aspect = tex.image.width / tex.image.height;
+    let h = H, w = H * aspect;
+    if (w > 0.94) { w = 0.94; h = w / aspect; }
+    spr.scale.set(w, h, 1); spr.visible = true;
+    shadow.scale.set(Math.max(0.7, w * 1.15), 1, 1);
+  }, () => {
+    // Fallback mesh prosedural bila gambar gagal dimuat
+    g.remove(spr); g.remove(shadow);
+    const proc = skin === 'prajurit' ? buildPrajurit(type, white)
+      : skin === 'hewan' ? buildHewan(type, white)
+      : skin === 'robot' ? buildRobot(type, white) : buildClassic(type, white);
+    proc.children.slice().forEach(c => g.add(c));
+    g.userData.bodyMat = proc.userData.bodyMat; g.userData.goldMat = proc.userData.goldMat;
+  });
+  g.userData = { type, white, phase:Math.random() * Math.PI * 2,
+    baseRotY: white ? 0 : Math.PI, spriteMat:mat, isSprite:true };
+  return g;
+}
 function buildPiece(type, white, skin) {
-  if (skin === 'prajurit') return buildPrajurit(type, white);
-  if (skin === 'hewan') return buildHewan(type, white);
-  if (skin === 'robot') return buildRobot(type, white);
+  if (SPRITE_SKIN[skin]) return buildSpritePiece(type, white, skin);
   return buildClassic(type, white);
 }
 
@@ -1859,7 +1929,7 @@ const envGroup = new THREE.Group(); scene.add(envGroup);
 function clearGroup(gr) {
   while (gr.children.length) {
     const c = gr.children.pop();
-    c.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material && o.material.map) o.material.map.dispose(); if (o.material) o.material.dispose(); });
+    c.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.userData.sharedTex) return; if (o.material && o.material.map) o.material.map.dispose(); if (o.material) o.material.dispose(); });
   }
 }
 function envMat(color, rough, metal, emissive, ei) {
@@ -1944,76 +2014,28 @@ function buildEnvProps(env) {
         grain(x, S, 5200, 0.12, true);
       }), roughness:0.92 }), 0, -0.60, 0, -Math.PI / 2);
     carpet.castShadow = false; add(carpet);
-    const goldM = envMat(0xd4af37, 0.22, 0.95, 0x332200, 0.4);
-    for (const [x, z] of [[-6.6,-3.2],[6.6,3.2],[-6.6,3.2],[6.6,-3.2]]) {
-      add(prim(CYL(0.05, 0.09, 1.7), goldM, x, 0.24, z));
-      add(prim(CYL(0.30, 0.36, 0.08), goldM, x, -0.57, z));
-      for (let i = -1; i <= 1; i++) {
-        add(prim(CYL(0.035, 0.04, 0.34), envMat(0xf6ead0, 0.55), x + i * 0.17, 1.26, z));
-        const flame = prim(CONE(0.045, 0.20), envMat(0xffb35c, 0.4, 0, 0xff7a00, 2.6), x + i * 0.17, 1.53, z);
-        flame.name = 'flame'; add(flame);
-      }
-    }
+    addDecor(add, 'candelabrum', -6.4, -3.4, 3.1); addDecor(add, 'candelabrum', 6.4, -3.4, 3.1);
+    addDecor(add, 'throne', 0, -7.0, 3.4);
+    addDecor(add, 'knight-statue', -6.6, 2.6, 3.0); addDecor(add, 'knight-statue', 6.6, 2.6, 3.0);
+    addDecor(add, 'trophy', -5.9, -6.2, 2.2); addDecor(add, 'chess-clock', 5.9, -6.2, 1.5);
+    addDecor(add, 'books-hourglass', 6.3, 5.6, 1.9); addDecor(add, 'crystal-lamp', -6.3, 5.6, 2.6);
   } else if (env === 'gurun') {
-    // Gambar gurun jadi latar; 3D: batu, semak kering, kolam oasis kecil di dekat papan
-    const rockGeo = new THREE.DodecahedronGeometry(0.5, 1);
-    const rockMat = new THREE.MeshStandardMaterial({ map:stoneTexture('#a8763e', '#6e4a22', '#d9a860'),
-      roughness:0.95, bumpMap:null });
-    const rocks = new THREE.InstancedMesh(rockGeo, rockMat, 26);
-    for (let i = 0; i < 26; i++) {
-      const a = Math.random() * Math.PI * 2, d = 7.6 + Math.random() * 9;
-      dummy.position.set(Math.cos(a) * d, -0.98 + Math.random() * 0.18, Math.sin(a) * d);
-      dummy.rotation.set(Math.random() * 3, Math.random() * 3, Math.random() * 3);
-      const sc = 0.35 + Math.random() * 1.15;
-      dummy.scale.set(sc, sc * (0.55 + Math.random() * 0.5), sc);
-      dummy.updateMatrix(); rocks.setMatrixAt(i, dummy.matrix);
-    }
-    rocks.castShadow = rocks.receiveShadow = true; add(rocks);
-    const bushMat = envMat(0x8a7a3a, 0.95);
-    for (let i = 0; i < 16; i++) {
-      const a = Math.random() * Math.PI * 2, d = 7.2 + Math.random() * 6;
-      const bush = prim(new THREE.IcosahedronGeometry(0.34 + Math.random() * 0.3, 1), bushMat,
-        Math.cos(a) * d, -0.42, Math.sin(a) * d);
-      bush.scale.y = 0.62; add(bush);
-    }
+    // Gambar gurun jadi latar; hiasan palem nyata dari gambar
+    addDecor(add, 'palm', -6.6, -3.6, 3.6); addDecor(add, 'palm', 6.6, -3.6, 3.6);
+    addDecor(add, 'palm', -7.2, 2.8, 3.0); addDecor(add, 'palm', 7.2, 2.8, 3.0);
+    addDecor(add, 'trophy', 0, -7.2, 2.3);
+    addDecor(add, 'books-hourglass', -6.2, 5.8, 1.8); addDecor(add, 'chess-clock', 6.2, 5.8, 1.4);
   } else if (env === 'hutan') {
-    // Gambar hutan jadi latar; 3D: pohon tepi, semak, batu lumut, jamur, kunang-kunang, berkas cahaya
-    const bark = barkTexture(), leaf = leafTexture();
-    const trunkMat = new THREE.MeshStandardMaterial({ map:bark, roughness:0.95, bumpMap:bark, bumpScale:1.2 });
-    const leafMat = new THREE.MeshStandardMaterial({ map:leaf, roughness:0.9, bumpMap:leaf, bumpScale:0.8 });
-    const col = new THREE.Color();
-    const bushes = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.5, 1), leafMat, 26);
-    for (let i = 0; i < 26; i++) {
-      const a = Math.random() * Math.PI * 2, d = 7.4 + Math.random() * 5.5;
-      dummy.position.set(Math.cos(a) * d, -0.48, Math.sin(a) * d);
-      const sc = 0.6 + Math.random() * 1.1;
-      dummy.scale.set(sc, sc * 0.62, sc); dummy.rotation.y = Math.random() * 3;
-      dummy.updateMatrix(); bushes.setMatrixAt(i, dummy.matrix);
-      bushes.setColorAt(i, col.setHSL(0.3 + Math.random() * 0.06, 0.5, 0.45 + Math.random() * 0.4));
-    }
-    bushes.castShadow = true; add(bushes);
-    const rockMat = new THREE.MeshStandardMaterial({ map:stoneTexture('#5d6b57', '#33402e', '#8a9a7d'), roughness:0.95 });
-    const rocks = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(0.5, 1), rockMat, 26);
-    for (let i = 0; i < 26; i++) {
-      const a = Math.random() * Math.PI * 2, d = 6.8 + Math.random() * 5;
-      dummy.position.set(Math.cos(a) * d, -0.72, Math.sin(a) * d);
-      dummy.rotation.set(Math.random() * 3, Math.random() * 3, 0);
-      const sc = 0.4 + Math.random() * 0.9;
-      dummy.scale.set(sc, sc * 0.6, sc);
-      dummy.updateMatrix(); rocks.setMatrixAt(i, dummy.matrix);
-    }
-    rocks.castShadow = rocks.receiveShadow = true; add(rocks);
-    for (let i = 0; i < 14; i++) {
-      const a = Math.random() * Math.PI * 2, d = 6.1 + Math.random() * 2.4;
-      const x = Math.cos(a) * d, z = Math.sin(a) * d;
-      add(prim(CYL(0.05, 0.075, 0.24), envMat(0xf0e2c8, 0.7), x, -0.48, z));
-      add(prim(CONE(0.18, 0.17), envMat(0x38e1c8, 0.4, 0, 0x0a7a68, 1.3), x, -0.30, z));
-    }
+    // Gambar hutan jadi latar; hiasan palem nyata + berkas cahaya + kunang-kunang
+    addDecor(add, 'palm', -6.6, -3.6, 3.8); addDecor(add, 'palm', 6.6, -3.6, 3.8);
+    addDecor(add, 'palm', -7.2, 2.8, 3.1); addDecor(add, 'palm', 7.2, 2.8, 3.1);
+    addDecor(add, 'knight-statue', 0, -7.2, 3.0);
+    addDecor(add, 'books-hourglass', -6.2, 5.8, 1.8); addDecor(add, 'crystal-lamp', 6.2, 5.8, 2.5);
     // berkas cahaya matahari menembus kanopi
     for (let i = 0; i < 5; i++) {
       const a = i / 5 * Math.PI * 2 + 0.7;
       const beam = new THREE.Mesh(new THREE.ConeGeometry(1.5, 11, 20, 1, true),
-        new THREE.MeshBasicMaterial({ color:0xfff2b0, transparent:true, opacity:0.055,
+        new THREE.MeshBasicMaterial({ color:0xfff2b0, transparent:true, opacity:0.035,
           blending:THREE.AdditiveBlending, depthWrite:false, side:THREE.DoubleSide, fog:false }));
       beam.position.set(Math.cos(a) * 6.5, 4.6, Math.sin(a) * 6.5);
       beam.rotation.z = 0.32; beam.rotation.x = -0.18;
@@ -2026,24 +2048,15 @@ function buildEnvProps(env) {
     }
     const ffGeo = new THREE.BufferGeometry();
     ffGeo.setAttribute('position', new THREE.BufferAttribute(ffPos, 3));
-    const ff = new THREE.Points(ffGeo, new THREE.PointsMaterial({ color:0xb6ff7a, size:0.085,
+    const ff = new THREE.Points(ffGeo, new THREE.PointsMaterial({ map:GLOW_TEX, alphaTest:0.01, color:0xb6ff7a, size:0.085,
       transparent:true, opacity:0.9, depthWrite:false, blending:THREE.AdditiveBlending }));
     ff.name = 'dust'; add(ff);
   } else if (env === 'kota') {
     // Gambar rooftop kota jadi latar; 3D: lampu jalan, genangan reflektif, bintang
-    const poleMat = envMat(0x2a2e3d, 0.45, 0.7);
-    for (let i = 0; i < 8; i++) {
-      const a = i / 8 * Math.PI * 2 + 0.4, d = 8.8;
-      const x = Math.cos(a) * d, z = Math.sin(a) * d;
-      add(prim(CYL(0.045, 0.07, 3.0), poleMat, x, 0.9, z));
-      add(prim(CYL(0.30, 0.38, 0.10), poleMat, x, -0.56, z));
-      const lamp = prim(SPH(0.15), envMat(0xffe6b0, 0.3, 0, 0xffc266, 2.4), x, 2.48, z);
-      lamp.name = 'flame'; add(lamp);
-      const halo = new THREE.Mesh(new THREE.SphereGeometry(0.30, 18, 14),
-        new THREE.MeshBasicMaterial({ color:0xffc266, transparent:true, opacity:0.13,
-          blending:THREE.AdditiveBlending, depthWrite:false }));
-      halo.position.set(x, 2.48, z); add(halo);
-    }
+    addDecor(add, 'crystal-lamp', -6.5, -3.8, 3.0); addDecor(add, 'crystal-lamp', 6.5, -3.8, 3.0);
+    addDecor(add, 'crystal-lamp', -6.9, 3.0, 2.6); addDecor(add, 'crystal-lamp', 6.9, 3.0, 2.6);
+    addDecor(add, 'trophy', 0, -7.2, 2.3);
+    addDecor(add, 'chess-clock', -6.2, 5.9, 1.4); addDecor(add, 'books-hourglass', 6.2, 5.9, 1.8);
     for (let i = 0; i < 7; i++) {            // genangan air memantulkan lampu
       const a = Math.random() * Math.PI * 2, d = 6.4 + Math.random() * 4.5;
       const puddle = new THREE.Mesh(new THREE.CircleGeometry(0.8 + Math.random() * 1.1, 28),
@@ -2062,55 +2075,14 @@ function buildEnvProps(env) {
     }
     const sGeo = new THREE.BufferGeometry();
     sGeo.setAttribute('position', new THREE.BufferAttribute(sPos, 3));
-    add(new THREE.Points(sGeo, new THREE.PointsMaterial({ color:0xdfeaff, size:0.16, fog:false,
+    add(new THREE.Points(sGeo, new THREE.PointsMaterial({ map:GLOW_TEX, alphaTest:0.01, color:0xdfeaff, size:0.16, fog:false,
       transparent:true, opacity:0.85, depthWrite:false })));
   } else if (env === 'langit') {
-    // Istana Langit prosedural penuh: pulau batu, awan instanced, kristal, aurora, bintang
-    const rockMat = new THREE.MeshStandardMaterial({
-      map:stoneTexture('#6b5a8a', '#40335e', '#9a86c8'), roughness:0.92, bumpScale:1.0 });
-    rockMat.bumpMap = rockMat.map;
-    const islandGeo = new THREE.ConeGeometry(6.6, 5.6, 48, 6);
-    { const p = islandGeo.attributes.position;
-      for (let i = 0; i < p.count; i++) {
-        const px = p.getX(i), py = p.getY(i), pz = p.getZ(i);
-        const n = Math.sin(px * 2.1 + py * 3.3) * Math.cos(pz * 1.9 - py * 2.2) * 0.28;
-        p.setX(i, px * (1 + n * 0.16)); p.setZ(i, pz * (1 + n * 0.16));
-      }
-      islandGeo.computeVertexNormals(); }
-    const island = prim(islandGeo, rockMat, 0, -3.55, 0, Math.PI);
-    island.rotation.y = 0.4; add(island);
-    const grassMat = new THREE.MeshStandardMaterial({ map:forestGroundTexture(), color:0x8a9a7d, roughness:0.9 });
-    const topDisc = prim(CYL(6.55, 6.2, 0.35), grassMat, 0, -0.78, 0);
-    add(topDisc);
-    for (let i = 0; i < 8; i++) {
-      const a = i / 8 * Math.PI * 2 + 0.5, d = 10 + (i % 3) * 3;
-      const x = Math.cos(a) * d, z = Math.sin(a) * d, y = -1.8 + (i % 4) * 1.25;
-      const grp = new THREE.Group(); grp.position.set(x, y, z);
-      grp.name = 'floaty'; grp.userData.baseY = y; grp.userData.phase = i * 1.3;
-      const isle = prim(new THREE.ConeGeometry(1.6 + (i % 3) * 0.55, 2.4, 9), rockMat, 0, -1.2, 0, Math.PI);
-      grp.add(isle);
-      grp.add(prim(CYL(1.6 + (i % 3) * 0.55, 1.35 + (i % 3) * 0.55, 0.34), grassMat, 0, 0.05, 0));
-      if (true) {
-        const crystal = prim(new THREE.OctahedronGeometry(0.55),
-          new THREE.MeshPhysicalMaterial({ color:0x9adfff, roughness:0.08, metalness:0.1, clearcoat:1,
-            emissive:0x1a5f8a, emissiveIntensity:1.0, envMapIntensity:1.6 }), 0, 0.95, 0);
-        crystal.scale.y = 1.9; crystal.name = 'gem'; grp.add(crystal);
-      }
-      add(grp);
-    }
-    // awan lembut instanced berlapis
-    const cloudMat = new THREE.MeshStandardMaterial({ color:0xf6f1ff, roughness:1,
-      emissive:0x554a80, emissiveIntensity:0.32, transparent:true, opacity:0.92 });
-    const clouds = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 20, 14), cloudMat, 90);
-    for (let i = 0; i < 90; i++) {
-      const a = Math.random() * Math.PI * 2, d = 15 + Math.random() * 22;
-      dummy.position.set(Math.cos(a) * d, -6.5 + Math.random() * 4.5, Math.sin(a) * d);
-      const sc = 0.9 + Math.random() * 1.9;
-      dummy.scale.set(sc * (1.3 + Math.random()), sc * 0.42, sc);
-      dummy.rotation.y = Math.random() * 3;
-      dummy.updateMatrix(); clouds.setMatrixAt(i, dummy.matrix);
-    }
-    clouds.name = 'clouds'; add(clouds);
+    // Gambar istana langit jadi latar; hiasan nyata + aurora + bintang
+    addDecor(add, 'candelabrum', -6.4, -3.6, 3.1); addDecor(add, 'candelabrum', 6.4, -3.6, 3.1);
+    addDecor(add, 'throne', 0, -7.0, 3.4);
+    addDecor(add, 'trophy', -6.2, 2.8, 2.3); addDecor(add, 'crystal-lamp', 6.2, 2.8, 2.7);
+    addDecor(add, 'knight-statue', -6.3, 5.8, 2.8); addDecor(add, 'chess-clock', 6.3, 5.8, 1.4);
     for (let i = 0; i < 3; i++) {
       const aur = new THREE.Mesh(new THREE.PlaneGeometry(64, 5 + i * 1.6, 32, 1),
         new THREE.MeshBasicMaterial({ color:[0x38ffb0, 0x38b6ff, 0xb46bff][i], transparent:true,
@@ -2131,7 +2103,7 @@ function buildEnvProps(env) {
     }
     const sGeo = new THREE.BufferGeometry();
     sGeo.setAttribute('position', new THREE.BufferAttribute(sPos, 3));
-    add(new THREE.Points(sGeo, new THREE.PointsMaterial({ color:0xffffff, size:0.17, fog:false,
+    add(new THREE.Points(sGeo, new THREE.PointsMaterial({ map:GLOW_TEX, alphaTest:0.01, color:0xffffff, size:0.17, fog:false,
       transparent:true, opacity:0.92, depthWrite:false })));
   }
 }
@@ -2173,6 +2145,24 @@ const ENV_CFG = {
     frameTex:() => marbleTexture('#4a3a78', '#241848'), frameColor:0xffffff }
 };
 let candleBaseI = 16;
+/* Hiasan nyata dari gambar generate (sprite billboard + bayangan kontak) */
+function addDecor(add, name, x, z, h, baseY) {
+  const grp = new THREE.Group(); grp.position.set(x, baseY ?? -0.60, z);
+  const shadow = new THREE.Mesh(new THREE.PlaneGeometry(h * 0.62, h * 0.34),
+    new THREE.MeshBasicMaterial({ map:shadowTex, transparent:true, depthWrite:false }));
+  shadow.rotation.x = -Math.PI / 2; shadow.position.y = 0.015; shadow.renderOrder = 1;
+  shadow.userData.sharedTex = true; grp.add(shadow);
+  const mat = new THREE.SpriteMaterial({ transparent:true, depthWrite:false, alphaTest:0.02 });
+  const spr = new THREE.Sprite(mat);
+  spr.center.set(0.5, 0); spr.renderOrder = 2; spr.visible = false;
+  spr.userData.sharedTex = true; grp.add(spr);
+  loadAssetTex('decor/' + name + '.png', tex => {
+    mat.map = tex; mat.needsUpdate = true;
+    const aspect = tex.image.width / tex.image.height;
+    spr.scale.set(h * aspect, h, 1); spr.visible = true;
+  }, () => {});
+  add(grp); return grp;
+}
 function applyEnv(env) {
   currentEnv = env;
   const cfg = ENV_CFG[env];
@@ -2439,7 +2429,7 @@ function animateMoveMesh(m, capturedPiece, done) {
       sndCaptureAnime();
       if (camFx) { cam.punch = 1; cam.focus.copy(to); }
       // Korban terlempar berputar, mata X + bintang pusing
-      victim.userData.animating = true;
+      victim.userData.animating = true; victim.userData.flying = true;
       const vp = victim.position.clone();
       const dizzy = new THREE.Group();
       for (let i = 0; i < 3; i++) {
@@ -2456,6 +2446,7 @@ function animateMoveMesh(m, capturedPiece, done) {
         victim.position.z = vp.z + dirZ * k * 1.35;
         victim.position.y = Math.sin(k * Math.PI) * 1.05 - k * k * 0.25;
         victim.rotation.x = spinDir * k * Math.PI * 2.2;
+        if (victim.userData.spriteMat) victim.userData.spriteMat.rotation = -spinDir * k * Math.PI * 2.2;
         victim.rotation.z = k * Math.PI * 0.8;
         const sc = k > 0.72 ? Math.max(0.02, 1 - (k - 0.72) / 0.28) : 1 + Math.sin(k * Math.PI) * 0.12;
         victim.scale.setScalar(sc);
@@ -2803,12 +2794,12 @@ $('btn-flip').onclick = () => { cam.targetTheta += Math.PI; sndSelect(); };
 $('btn-restart').onclick = () => { $('over-modal').classList.remove('visible'); newGame(); };
 $('btn-sound').onclick = () => {
   soundOn = !soundOn;
-  $('btn-sound').textContent = soundOn ? '🔊 Suara' : '🔇 Senyap';
+  $('btn-sound').innerHTML = '<img class="btn-ico" src="../assets/icons/' + (soundOn ? 'sound' : 'mute') + '.png" alt="">' + (soundOn ? 'Suara' : 'Senyap');
 };
 $('anim-speed').onchange = (e) => { animSpeed = +e.target.value; sndSelect(); };
 $('btn-camfx').onclick = () => {
   camFx = !camFx;
-  $('btn-camfx').textContent = camFx ? '🎥 Efek Kamera: ON' : '🎥 Efek Kamera: OFF';
+  $('btn-camfx').innerHTML = '<img class="btn-ico" src="../assets/icons/star.png" alt="">Efek Kamera: ' + (camFx ? 'ON' : 'OFF');
   if (!camFx) cam.punch = 0;
   sndSelect();
 };
@@ -2867,6 +2858,8 @@ function animate() {
     else if (o.name === 'clouds') { o.rotation.y = elapsed * 0.004; }
     else if (o.name === 'beam') { o.material.opacity = 0.04 + Math.sin(elapsed * 0.5 + o.position.x) * 0.02; }
   });
+  for (let i = 0; i < 64; i++) { const m = pieceMeshes[i];
+    if (m && m.userData.spriteMat && !m.userData.flying) m.userData.spriteMat.rotation = -m.rotation.z; }
   // Bidak hidup: bernapas, melayang halus, berdenyut bergantian
   for (let i = 0; i < 64; i++) {
     const mesh = pieceMeshes[i];
@@ -2875,6 +2868,8 @@ function animate() {
     const isSelected = i === selected;
     mesh.position.y = Math.abs(Math.sin(elapsed * 1.7 + ph)) * 0.028 + (isSelected ? 0.10 + Math.sin(elapsed * 5) * 0.03 : 0);
     mesh.rotation.y = mesh.userData.baseRotY + Math.sin(elapsed * 0.8 + ph) * 0.07;
+    if (mesh.userData.spriteMat) mesh.userData.spriteMat.rotation = -mesh.rotation.z;
+    if (mesh.userData.spriteMat) mesh.userData.spriteMat.color.setHex(isSelected ? 0xffe9a8 : 0xffffff);
     mesh.rotation.z = Math.sin(elapsed * 1.3 + ph * 1.7) * 0.012;
     if (mesh.userData.bodyMat) {
       mesh.userData.bodyMat.emissiveIntensity = 0.32 + Math.sin(elapsed * 2.1 + ph * 2.3) * 0.16 + (isSelected ? 0.45 : 0);
